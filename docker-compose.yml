@@ -21,7 +21,8 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-appanonym} -d ${POSTGRES_DB:-appanonym}"]
+     # test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-appanonym} -d ${POSTGRES_DB:-appanonym}"]
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-appanonym}", "-d", "${POSTGRES_DB:-appanonym}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -131,6 +132,8 @@ services:
         condition: service_healthy
       # minio:
       #  condition: service_healthy
+    ports:
+      - "8000:8000"
     networks:
       - internal
     healthcheck:
