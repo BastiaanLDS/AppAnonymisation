@@ -1,0 +1,17 @@
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    jwt_secret: str = Field(min_length=32)
+    access_token_ttl: int = Field(default=900, ge=60, le=3600)
+    refresh_token_ttl: int = Field(default=1209600, ge=3600, le=2592000)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
