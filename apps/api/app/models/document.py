@@ -1,4 +1,3 @@
-
 import uuid
 from datetime import datetime
 
@@ -154,6 +153,10 @@ class Document(Base):
     pages: Mapped[list["DocumentPage"]] = relationship(
         back_populates="document",
         cascade="all, delete-orphan",
+    )
+
+    processing_jobs: Mapped[list["ProcessingJob"]] = relationship(
+        back_populates="document",
     )
 
     artifacts: Mapped[list["DocumentArtifact"]] = relationship(
