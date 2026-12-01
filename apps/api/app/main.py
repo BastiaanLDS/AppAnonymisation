@@ -2,10 +2,12 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.api.routes.auth import router as auth_router
+from app.api.routes.projects import router as projects_router
 from app.db.session import SessionLocal
 
 app = FastAPI(title="AppAnonym API")
 app.include_router(auth_router)
+app.include_router(projects_router)
 
 
 @app.get("/health")
