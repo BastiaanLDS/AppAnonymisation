@@ -31,5 +31,8 @@ jobs:
       - name: Install API and test dependencies
         run: python -m pip install -r requirements-dev.txt
 
+      - name: Validate Alembic configuration
+        run: python -m alembic upgrade head --sql
+
       - name: Validate SQLAlchemy models
         run: python -m pytest -q
