@@ -110,7 +110,7 @@ services:
     volumes:
       - ./backup:/backup
       - ./infra/docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
-    entrypoint: ["/bin/sh", "/usr/local/bin/backup.sh"]
+    entrypoint: ["/bin/bash", "/usr/local/bin/backup.sh"]
     networks:
       - internal
     restart: unless-stopped
