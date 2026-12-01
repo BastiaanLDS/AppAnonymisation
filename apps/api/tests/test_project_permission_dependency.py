@@ -71,6 +71,9 @@ def test_project_role_dependency_hides_unavailable_projects(
     assert exc.value.status_code == 404
     assert exc.value.detail == "Project not found"
     assert db.statement is not None
+    sql = str(db.statement).lower()
+    assert "join projects" in sql
+    assert "projects.deleted_at is null" in sql
 
 
 def test_project_role_dependency_rejects_unknown_required_role() -> None:
