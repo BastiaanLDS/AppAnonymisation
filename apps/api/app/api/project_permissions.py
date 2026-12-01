@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
+from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.user import User
 
@@ -29,7 +30,7 @@ def role_allows(actual_role: str, required_role: str) -> bool:
 
 
 def require_project_role(required_role: str):
-    """FastAPI dependency enforcing membership for a project_id path parameter."""
+    """Enforce active project membership for a project_id path parameter."""
     if required_role not in ROLE_HIERARCHY:
         raise ValueError(f"Unknown project role: {required_role}")
 
@@ -39,9 +40,12 @@ def require_project_role(required_role: str):
         db: Annotated[Session, Depends(get_db)],
     ) -> ProjectMember:
         membership = db.scalar(
-            select(ProjectMember).where(
+            select(ProjectMember)
+            .join(Project, Project.id == ProjectMember.project_id)
+            .where(
                 ProjectMember.project_id == project_id,
                 ProjectMember.user_id == user.id,
+                Project.deleted_at.is_(None),
             )
         )
         if membership is None or not role_allows(membership.role, required_role):
