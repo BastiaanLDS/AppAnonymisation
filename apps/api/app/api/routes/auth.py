@@ -83,7 +83,11 @@ def refresh(payload: RefreshRequest,
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         raise HTTPException(status_code=401, detail="Invalid refresh token") from None
 
-    session = db.get(UserSession, session_id)
+    session = db.scalar(
+        select(UserSession)
+        .where(UserSession.id == session_id)
+        .with_for_update()
+    )
     now = datetime.now(timezone.utc)
     digest = hash_refresh_token(payload.refresh_token)
     if (session is None or session.user_id != user_id or session.revoked_at is not None
