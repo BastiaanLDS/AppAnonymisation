@@ -14,6 +14,22 @@ on:
 jobs:
   model-mappings:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: appanonym
+          POSTGRES_USER: appanonym
+          POSTGRES_PASSWORD: appanonym
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U appanonym -d appanonym"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://appanonym:appanonym@localhost:5432/appanonym
     defaults:
       run:
         working-directory: apps/api
@@ -31,8 +47,14 @@ jobs:
       - name: Install API and test dependencies
         run: python -m pip install -r requirements-dev.txt
 
-      - name: Validate Alembic configuration
+      - name: Validate Alembic offline SQL
         run: python -m alembic upgrade head --sql
+
+      - name: Apply migrations to PostgreSQL
+        run: python -m alembic upgrade head
+
+      - name: Check database schema against SQLAlchemy models
+        run: python -m alembic check
 
       - name: Validate SQLAlchemy models
         run: python -m pytest -q
