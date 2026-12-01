@@ -23,7 +23,6 @@ services:
     networks:
       - internal
     healthcheck:
-     # test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-appanonym} -d ${POSTGRES_DB:-appanonym}"]
       test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-appanonym}", "-d", "${POSTGRES_DB:-appanonym}"]
       interval: 5s
       timeout: 5s
@@ -44,6 +43,7 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # MinIO is enabled with the document-storage increment.
   # minio:
   #   image: minio/minio:latest
   #   command: ["server", "/data", "--console-address", ":9001"]
@@ -81,39 +81,39 @@ services:
   #     - internal
   #   restart: "no"
 
-  # backup:
-  #   image: postgres:16
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #   environment:
-  #     PGPASSWORD: ${POSTGRES_PASSWORD:-appanonym}
-  #     POSTGRES_HOST: postgres
-  #     POSTGRES_USER: ${POSTGRES_USER:-appanonym}
-  #     POSTGRES_DB: ${POSTGRES_DB:-appanonym}
-  #     BACKUP_INTERVAL: ${BACKUP_INTERVAL:-86400}
-  #     BACKUP_KEEP: ${BACKUP_KEEP:-14}
-  #   volumes:
-  #     - ./backup:/backup
-  #     - ./infra/docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
-  #   entrypoint: ["/bin/sh", "/usr/local/bin/backup.sh"]
-  #   networks:
-  #     - internal
-  #   restart: unless-stopped
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-appanonym}:${POSTGRES_PASSWORD:-appanonym}@postgres:5432/${POSTGRES_DB:-appanonym}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+    restart: "no"
 
-  # migrate:
-  #   build:
-  #     context: .
-  #     dockerfile: apps/api/Dockerfile
-  #   command: ["alembic", "upgrade", "head"]
-  #   environment:
-  #     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-appanonym}:${POSTGRES_PASSWORD:-appanonym}@postgres:5432/${POSTGRES_DB:-appanonym}
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #   networks:
-  #     - internal
-  #   restart: "no"
+  backup:
+    image: postgres:16
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-appanonym}
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-appanonym}
+      POSTGRES_DB: ${POSTGRES_DB:-appanonym}
+      BACKUP_INTERVAL: ${BACKUP_INTERVAL:-86400}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - ./backup:/backup
+      - ./infra/docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/backup.sh"]
+    networks:
+      - internal
+    restart: unless-stopped
 
   api:
     build:
@@ -128,12 +128,10 @@ services:
       S3_BUCKET_ORIGINALS: originals
       S3_BUCKET_ARTIFACTS: artifacts
     depends_on:
-      # migrate:
-      #   condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
-      # minio:
-      #  condition: service_healthy
     ports:
       - "8000:8000"
     networks:
