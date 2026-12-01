@@ -80,10 +80,6 @@ class DocumentPage(Base):
         back_populates="pages",
     )
 
-    processing_jobs: Mapped[list["ProcessingJob"]] = relationship(
-        back_populates="document",
-    )
-
     __table_args__ = (
         UniqueConstraint(
             "document_id",

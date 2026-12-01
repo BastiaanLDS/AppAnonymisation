@@ -74,6 +74,7 @@ class Batch(Base):
     )
 
     creator: Mapped["User"] = relationship(
+        back_populates="created_batches",
         foreign_keys=[created_by],
     )
 

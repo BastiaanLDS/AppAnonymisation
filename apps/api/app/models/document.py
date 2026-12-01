@@ -153,7 +153,7 @@ class Document(Base):
 
     pages: Mapped[list["DocumentPage"]] = relationship(
         back_populates="document",
-    cascade="all, delete-orphan",
+        cascade="all, delete-orphan",
     )
 
     artifacts: Mapped[list["DocumentArtifact"]] = relationship(

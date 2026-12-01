@@ -1,3 +1,4 @@
+
 from app.models.user import User
 from app.models.session import Session
 from app.models.anonymization_profile import AnonymizationProfile
@@ -6,7 +7,11 @@ from app.models.allow_deny_term import AllowDenyTerm
 from app.models.batch import Batch
 from app.models.document import Document
 from app.models.document_page import DocumentPage
-
+from app.models.document_artifact import DocumentArtifact
+from app.models.entity import Entity
+from app.models.processing_job import ProcessingJob
+from app.models.pseudonym_entry import PseudonymEntry
+from app.models.outbox_message import OutboxMessage
 
 __all__ = [
     "User",
@@ -17,4 +22,9 @@ __all__ = [
     "Batch",
     "Document",
     "DocumentPage",
+    "DocumentArtifact",
+    "Entity",
+    "ProcessingJob",
+    "PseudonymEntry",
+    "OutboxMessage",
 ]

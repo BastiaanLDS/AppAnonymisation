@@ -67,5 +67,6 @@ class User(Base):
     )
 
     created_batches: Mapped[list["Batch"]] = relationship(
+        back_populates="creator",
         foreign_keys="Batch.created_by",
     )
