@@ -1,4 +1,3 @@
-
 import uuid
 from datetime import datetime
 
@@ -133,6 +132,10 @@ class ProcessingJob(Base):
     )
 
     entities: Mapped[list["Entity"]] = relationship(
+        back_populates="job",
+    )
+
+    artifacts: Mapped[list["DocumentArtifact"]] = relationship(
         back_populates="job",
     )
 
