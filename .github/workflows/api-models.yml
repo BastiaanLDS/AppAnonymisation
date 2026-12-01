@@ -6,12 +6,14 @@ on:
       - "apps/api/**"
       - "infra/docker/backup/**"
       - "docker-compose.yml"
+      - "docker-compose.storage.yml"
       - ".github/workflows/api-models.yml"
   pull_request:
     paths:
       - "apps/api/**"
       - "infra/docker/backup/**"
       - "docker-compose.yml"
+      - "docker-compose.storage.yml"
       - ".github/workflows/api-models.yml"
   workflow_dispatch:
 
