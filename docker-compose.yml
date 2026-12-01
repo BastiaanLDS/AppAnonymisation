@@ -20,8 +20,7 @@ services:
       - ./infra/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     ports:
       - "127.0.0.1:5432:5432"
-    networks:
-      - internal
+    networks: [internal]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-appanonym}", "-d", "${POSTGRES_DB:-appanonym}"]
       interval: 5s
@@ -32,10 +31,8 @@ services:
   redis:
     image: redis:7
     command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis_data:/data
-    networks:
-      - internal
+    volumes: [redis_data:/data]
+    networks: [internal]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -49,10 +46,8 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-appanonym}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-appanonym-secret}
-    volumes:
-      - minio_data:/data
-    networks:
-      - internal
+    volumes: [minio_data:/data]
+    networks: [internal]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 5s
@@ -76,8 +71,7 @@ services:
         mc mb --ignore-existing local/artifacts
         mc anonymous set none local/originals
         mc anonymous set none local/artifacts
-    networks:
-      - internal
+    networks: [internal]
     restart: "no"
 
   migrate:
@@ -90,8 +84,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    networks:
-      - internal
+    networks: [internal]
     restart: "no"
 
   backup:
@@ -110,8 +103,7 @@ services:
       - ./backup:/backup
       - ./infra/docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
     entrypoint: ["/bin/bash", "-c", "exec /bin/bash <(tr -d '\\r' < /usr/local/bin/backup.sh)"]
-    networks:
-      - internal
+    networks: [internal]
     restart: unless-stopped
 
   api:
@@ -126,6 +118,9 @@ services:
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-appanonym-secret}
       S3_BUCKET_ORIGINALS: originals
       S3_BUCKET_ARTIFACTS: artifacts
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env to a random value of at least 32 characters}
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-900}
+      REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-1209600}
     depends_on:
       createbuckets:
         condition: service_completed_successfully
@@ -133,67 +128,11 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-    ports:
-      - "8000:8000"
-    networks:
-      - internal
+    ports: ["8000:8000"]
+    networks: [internal]
     healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')",
-        ]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 5s
       timeout: 5s
       retries: 20
     restart: unless-stopped
-
-  # worker:
-  #   build:
-  #     context: .
-  #     dockerfile: apps/worker/Dockerfile
-  #   environment:
-  #     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-appanonym}:${POSTGRES_PASSWORD:-appanonym}@postgres:5432/${POSTGRES_DB:-appanonym}
-  #     REDIS_URL: redis://redis:6379/0
-  #     CELERY_BROKER_URL: redis://redis:6379/0
-  #     CELERY_RESULT_BACKEND: redis://redis:6379/1
-  #   command:
-  #     [
-  #       "celery",
-  #       "-A",
-  #       "worker.celery_app:celery_app",
-  #       "worker",
-  #       "--beat",
-  #       "--loglevel=INFO",
-  #       "-Q",
-  #       "documents",
-  #       "--concurrency=1",
-  #     ]
-  #   depends_on:
-  #     migrate:
-  #       condition: service_completed_successfully
-  #     redis:
-  #       condition: service_healthy
-  #   networks:
-  #     - internal
-  #   restart: unless-stopped
-
-  # web:
-  #   build:
-  #     context: .
-  #     dockerfile: apps/web/Dockerfile
-  #   ports:
-  #     - "80:80"
-  #   depends_on:
-  #     api:
-  #       condition: service_healthy
-  #   networks:
-  #     - internal
-  #   healthcheck:
-  #     test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
-  #     interval: 5s
-  #     timeout: 5s
-  #     retries: 20
-  #   restart: unless-stopped
