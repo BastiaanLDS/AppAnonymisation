@@ -36,6 +36,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql+psycopg://appanonym:appanonym@localhost:5432/appanonym
+      JWT_SECRET: ci-only-secret-not-used-outside-tests-1234567890
     defaults:
       run:
         working-directory: apps/api
