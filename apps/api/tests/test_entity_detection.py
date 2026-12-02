@@ -6,13 +6,14 @@ def test_detects_required_french_company_and_person_identifiers() -> None:
         "Jean Dupont travaille chez Novalis Conseil SAS. "
         "SIREN : 732829320 ; SIRET : 73282932000074. "
         "IBAN : FR7630006000011234567890189. "
-        "TVA : FR84373282932. "
+        "TVA : FR44732829320. "
         "RCS Paris B 732 829 320. "
+        "EUID : FR.RCS.PARIS.732829320. "
         "Adresse : 7 rue des Lilas."
     )
     results = detect_entities(text)
     types = {item.entity_type for item in results}
-    assert {"PERSON", "COMPANY_NAME", "SIREN", "SIRET", "IBAN", "VAT_NUMBER", "RCS_NUMBER", "POSTAL_ADDRESS"} <= types
+    assert {"PERSON", "COMPANY_NAME", "SIREN", "SIRET", "IBAN", "VAT_NUMBER", "EUID", "RCS_NUMBER", "POSTAL_ADDRESS"} <= types
 
 
 def test_detects_partially_obscured_address() -> None:
@@ -35,3 +36,22 @@ def test_rejects_invalid_siren_siret_and_iban() -> None:
 def test_respects_confidence_threshold() -> None:
     results = detect_entities("Jean Dupont a signé.", confidence_threshold=0.8)
     assert not any(item.recognizer == "unlabelled_full_name_heuristic" for item in results)
+
+
+
+def test_detects_company_name_without_legal_suffix_from_context() -> None:
+    results = detect_entities("Le fournisseur est la société Novalis Conseil depuis 2020.")
+    assert any(item.entity_type == "COMPANY_NAME" and item.text == "Novalis Conseil" for item in results)
+
+
+def test_detects_euid_without_losing_identifier_value() -> None:
+    results = detect_entities("Identifiant EUID : FR.RCS.PARIS.732829320")
+    assert any(item.entity_type == "EUID" and item.text == "FR.RCS.PARIS.732829320" for item in results)
+
+
+def test_detects_complete_and_obscured_address_variants() -> None:
+    text = "Adresse : 7 rue des Lilas, 75000 Paris. Autre adresse : 7 rue ******."
+    results = detect_entities(text)
+    addresses = [item.text.lower() for item in results if item.entity_type == "POSTAL_ADDRESS"]
+    assert any("7 rue des lilas" in value for value in addresses)
+    assert any("7 rue" in value and "*" in value for value in addresses)
