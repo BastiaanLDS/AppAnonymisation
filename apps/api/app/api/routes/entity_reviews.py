@@ -1,0 +1,196 @@
+from datetime import datetime, timezone
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.project_permissions import require_project_role
+from app.db.session import get_db
+from app.domain.enums import AnonymizationStrategy, EntityStatus
+from app.models.document import Document
+from app.models.entity import Entity
+from app.models.entity_review import EntityReview
+from app.models.project_member import ProjectMember
+from app.schemas.entity_reviews import (
+    EntityReviewCreate,
+    EntityReviewCreatedResponse,
+    EntityReviewEntityResponse,
+    EntityReviewResponse,
+)
+
+router = APIRouter(
+    prefix="/projects/{project_id}/entities/{entity_id}/reviews",
+    tags=["entity reviews"],
+)
+
+
+def _get_project_entity(
+    db: Session,
+    project_id: UUID,
+    entity_id: UUID,
+    *,
+    lock: bool = False,
+) -> Entity:
+    statement = (
+        select(Entity)
+        .join(Document, Document.id == Entity.document_id)
+        .where(
+            Entity.id == entity_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if lock:
+        statement = statement.with_for_update()
+    entity = db.scalar(statement)
+    if entity is None:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    return entity
+
+
+def _entity_response(entity: Entity) -> EntityReviewEntityResponse:
+    return EntityReviewEntityResponse(
+        id=entity.id,
+        status=entity.status.value,
+        surface_text=entity.surface_text,
+        entity_type=entity.entity_type,
+        normalized_value=entity.normalized_value,
+        strategy=entity.strategy.value if entity.strategy else None,
+        replacement=entity.replacement,
+        reviewed_by=entity.reviewed_by,
+        reviewed_at=entity.reviewed_at,
+    )
+
+
+@router.get("", response_model=list[EntityReviewResponse])
+def list_entity_reviews(
+    project_id: UUID,
+    entity_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[EntityReview]:
+    _get_project_entity(db, project_id, entity_id)
+    return list(
+        db.scalars(
+            select(EntityReview)
+            .where(EntityReview.entity_id == entity_id)
+            .order_by(EntityReview.created_at, EntityReview.id)
+        ).all()
+    )
+
+
+@router.post(
+    "",
+    response_model=EntityReviewCreatedResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_entity_review(
+    project_id: UUID,
+    entity_id: UUID,
+    payload: EntityReviewCreate,
+    membership: Annotated[ProjectMember, Depends(require_project_role("reviewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntityReviewCreatedResponse:
+    entity = _get_project_entity(db, project_id, entity_id, lock=True)
+    now = datetime.now(timezone.utc)
+
+    if payload.action in {"approve", "reject"}:
+        if entity.status != EntityStatus.SUGGESTED:
+            raise HTTPException(
+                status_code=409,
+                detail="Only suggested entities can be approved or rejected",
+            )
+        entity.status = (
+            EntityStatus.ACCEPTED
+            if payload.action == "approve"
+            else EntityStatus.REJECTED
+        )
+        entity.reviewed_by = membership.user_id
+        entity.reviewed_at = now
+    elif payload.action == "propose_correction":
+        if entity.status != EntityStatus.SUGGESTED:
+            raise HTTPException(
+                status_code=409,
+                detail="Corrections can only be proposed for suggested entities",
+            )
+
+    review = EntityReview(
+        entity_id=entity.id,
+        actor_id=membership.user_id,
+        action=payload.action,
+        comment=payload.comment,
+        proposed_surface_text=payload.proposed_surface_text,
+        proposed_entity_type=payload.proposed_entity_type,
+        proposed_normalized_value=payload.proposed_normalized_value,
+        proposed_strategy=payload.proposed_strategy,
+        proposed_replacement=payload.proposed_replacement,
+    )
+    db.add(review)
+    db.commit()
+    db.refresh(review)
+    db.refresh(entity)
+    return EntityReviewCreatedResponse(
+        review=EntityReviewResponse.model_validate(review),
+        entity=_entity_response(entity),
+    )
+
+
+@router.post(
+    "/{review_id}/apply",
+    response_model=EntityReviewCreatedResponse,
+)
+def apply_entity_correction(
+    project_id: UUID,
+    entity_id: UUID,
+    review_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("editor"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntityReviewCreatedResponse:
+    entity = _get_project_entity(db, project_id, entity_id, lock=True)
+    review = db.scalar(
+        select(EntityReview)
+        .where(
+            EntityReview.id == review_id,
+            EntityReview.entity_id == entity_id,
+        )
+        .with_for_update()
+    )
+    if review is None:
+        raise HTTPException(status_code=404, detail="Correction proposal not found")
+    if review.action != "propose_correction":
+        raise HTTPException(status_code=409, detail="This review is not a correction proposal")
+    if review.applied_at is not None:
+        raise HTTPException(status_code=409, detail="Correction proposal was already applied")
+    if entity.status != EntityStatus.SUGGESTED:
+        raise HTTPException(
+            status_code=409,
+            detail="Only suggested entities can receive a correction",
+        )
+
+    if review.proposed_surface_text is not None:
+        entity.surface_text = review.proposed_surface_text
+    if review.proposed_entity_type is not None:
+        entity.entity_type = review.proposed_entity_type
+    if review.proposed_normalized_value is not None:
+        entity.normalized_value = review.proposed_normalized_value
+    if review.proposed_strategy is not None:
+        entity.strategy = AnonymizationStrategy(review.proposed_strategy)
+    if review.proposed_replacement is not None:
+        entity.replacement = review.proposed_replacement
+
+    now = datetime.now(timezone.utc)
+    entity.status = EntityStatus.EDITED
+    entity.reviewed_by = membership.user_id
+    entity.reviewed_at = now
+    review.applied_by = membership.user_id
+    review.applied_at = now
+
+    db.commit()
+    db.refresh(review)
+    db.refresh(entity)
+    return EntityReviewCreatedResponse(
+        review=EntityReviewResponse.model_validate(review),
+        entity=_entity_response(entity),
+    )
