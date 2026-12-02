@@ -3,7 +3,7 @@ from uuid import UUID
 
 import jwt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_token
@@ -11,15 +11,15 @@ from app.core.settings import get_settings
 from app.db.session import get_db
 from app.models.user import User
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+bearer_scheme = HTTPBearer()
 
 
 def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)],
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     try:
-        claims = decode_token(token, get_settings().jwt_secret, "access")
+        claims = decode_token(credentials.credentials, get_settings().jwt_secret, "access")
         user_id = UUID(claims["sub"])
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         raise HTTPException(
