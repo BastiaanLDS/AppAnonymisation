@@ -162,3 +162,51 @@ def test_french_ner_ignores_identifier_labels_and_generic_headings(monkeypatch) 
 
     monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
     assert detection._detect_with_french_ner(text) == []
+
+
+def test_company_context_classifies_lowercase_connectors_as_company(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    text = "Jean Dupont a envoyé un courrier à l'entreprise Bâtiments du Sud."
+    start = text.index("Bâtiments du Sud")
+    entity = SimpleNamespace(
+        text="Bâtiments du Sud",
+        label_="LOC",
+        start_char=start,
+        end_char=start + len("Bâtiments du Sud"),
+    )
+
+    class FakeNlp:
+        def __call__(self, _text):
+            return SimpleNamespace(ents=[entity])
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(text)
+    company = [item for item in results if item.text == "Bâtiments du Sud"]
+    assert len(company) == 1
+    assert company[0].entity_type == "COMPANY_NAME"
+    assert company[0].recognizer == "company_context_regex"
+
+
+def test_french_ner_ignores_generic_heading_personnes(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    text = "# Test de détection — Personnes et entreprises"
+    start = text.index("Personnes")
+    entity = SimpleNamespace(
+        text="Personnes",
+        label_="LOC",
+        start_char=start,
+        end_char=start + len("Personnes"),
+    )
+
+    class FakeNlp:
+        def __call__(self, _text):
+            return SimpleNamespace(ents=[entity])
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    assert detection._detect_with_french_ner(text) == []
