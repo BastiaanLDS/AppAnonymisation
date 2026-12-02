@@ -85,3 +85,42 @@ def test_company_role_context_overrides_spacy_person_misclassification() -> None
     assert len(novalis) == 1
     assert novalis[0].entity_type == "COMPANY_NAME"
     assert novalis[0].recognizer == "company_role_context_regex"
+
+def test_structured_identifiers_are_detected_with_exact_values() -> None:
+    text = (
+        "SIREN : 732829320 ; SIRET : 73282932000074 ; "
+        "IBAN : FR7630006000011234567890189 ; TVA : FR44732829320 ; "
+        "EUID : FR.RCS.PARIS.732829320 ; RCS Paris B 732 829 320."
+    )
+    results = detect_entities(text)
+    by_type = {item.entity_type: item.text for item in results}
+    assert by_type["SIREN"] == "732829320"
+    assert by_type["SIRET"] == "73282932000074"
+    assert by_type["IBAN"] == "FR7630006000011234567890189"
+    assert by_type["VAT_NUMBER"] == "FR44732829320"
+    assert by_type["EUID"] == "FR.RCS.PARIS.732829320"
+    assert by_type["RCS_NUMBER"] == "RCS Paris B 732 829 320"
+
+
+def test_rejects_invalid_french_vat_number() -> None:
+    results = detect_entities("Numéro de TVA : FR00732829320.")
+    assert not any(item.entity_type == "VAT_NUMBER" for item in results)
+
+
+def test_detects_address_without_number_and_masked_street_name() -> None:
+    text = "Adresse : rue des Lilas, Paris. Adresse secondaire : 7 rue ******, 75001 Paris."
+    results = detect_entities(text)
+    addresses = [item.text.lower() for item in results if item.entity_type == "POSTAL_ADDRESS"]
+    assert any("rue des lilas" in value for value in addresses)
+    assert any("rue ******" in value for value in addresses)
+
+
+def test_all_detections_preserve_exact_character_offsets() -> None:
+    text = (
+        "SIREN 732829320. SIRET 73282932000074. "
+        "IBAN FR7630006000011234567890189. "
+        "Adresse : 7 rue ******, 75001 Paris."
+    )
+    for item in detect_entities(text):
+        assert text[item.start:item.end] == item.text
+
