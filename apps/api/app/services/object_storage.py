@@ -33,6 +33,15 @@ def download_original(storage_key: str) -> bytes:
     return response["Body"].read()
 
 
+def download_artifact(storage_key: str) -> bytes:
+    settings = get_settings()
+    response = originals_client().get_object(
+        Bucket=settings.s3_bucket_artifacts,
+        Key=storage_key,
+    )
+    return response["Body"].read()
+
+
 def upload_artifact(storage_key: str, content: bytes, content_type: str) -> None:
     settings = get_settings()
     originals_client().put_object(
