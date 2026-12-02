@@ -17,7 +17,7 @@ from app.models.processing_job import ProcessingJob
 from app.models.project_member import ProjectMember
 from app.schemas.detection import EntityDetectionResponse
 from app.services.entity_detection import detect_entities
-from app.services.object_storage import download_original
+from app.services.object_storage import download_artifact
 
 router = APIRouter(prefix="/projects/{project_id}/documents", tags=["detection"])
 
@@ -53,7 +53,7 @@ def detect_project_document_entities(
         raise HTTPException(status_code=409, detail="Entities have already been detected for this document")
 
     try:
-        text_bytes = download_original(text_artifact.storage_key)
+        text_bytes = download_artifact(text_artifact.storage_key)
         extracted_text = text_bytes.decode("utf-8")
     except Exception:
         raise HTTPException(status_code=502, detail="Unable to read extracted text from storage") from None
