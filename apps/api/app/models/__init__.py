@@ -10,6 +10,7 @@ from app.models.document import Document
 from app.models.document_page import DocumentPage
 from app.models.document_artifact import DocumentArtifact
 from app.models.entity import Entity
+from app.models.entity_review import EntityReview
 from app.models.processing_job import ProcessingJob
 from app.models.pseudonym_entry import PseudonymEntry
 from app.models.outbox_message import OutboxMessage
