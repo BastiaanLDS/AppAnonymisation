@@ -13,8 +13,8 @@ def test_expected_models_are_registered() -> None:
     expected_tables = {
         "allow_deny_terms", "anonymization_profiles", "batches", "documents",
         "document_artifacts", "document_pages", "entities", "outbox_messages",
-        "processing_jobs", "projects", "project_members", "pseudonym_entries",
-        "sessions", "users",
+        "processing_jobs", "projects", "project_invitations", "project_members",
+        "pseudonym_entries", "sessions", "users",
     }
     assert expected_tables <= set(Base.metadata.tables)
 
