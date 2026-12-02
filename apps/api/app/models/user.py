@@ -38,3 +38,6 @@ class User(Base):
         back_populates="user", foreign_keys="ProjectMember.user_id",
         cascade="all, delete-orphan",
     )
+    sent_project_invitations: Mapped[list["ProjectInvitation"]] = relationship(
+        back_populates="inviter", foreign_keys="ProjectInvitation.invited_by"
+    )
