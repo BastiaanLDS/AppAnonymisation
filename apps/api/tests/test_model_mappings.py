@@ -12,7 +12,7 @@ def test_all_model_mappers_configure() -> None:
 def test_expected_models_are_registered() -> None:
     expected_tables = {
         "allow_deny_terms", "anonymization_profiles", "batches", "documents",
-        "document_artifacts", "document_pages", "entities", "outbox_messages",
+        "document_artifacts", "document_pages", "entities", "entity_reviews", "outbox_messages",
         "processing_jobs", "projects", "project_invitations", "project_members",
         "pseudonym_entries", "sessions", "users",
     }
