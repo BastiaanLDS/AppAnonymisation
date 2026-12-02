@@ -63,7 +63,7 @@ def detect_project_document_entities(
     detections = detect_entities(extracted_text, threshold)
 
     input_hash = hashlib.sha256(
-        f"{text_artifact.checksum_sha256}:regex-detector-v3".encode("utf-8")
+        f"{text_artifact.checksum_sha256}:hybrid-fr-detector-v4".encode("utf-8")
     ).hexdigest()
     job = ProcessingJob(
         document_id=document.id,
@@ -93,7 +93,11 @@ def detect_project_document_entities(
             surface_text=item.text,
             normalized_value=item.text,
             confidence=item.confidence,
-            source=EntitySource.REGEX,
+            source=(
+                EntitySource.SPACY
+                if item.recognizer.startswith("spacy_")
+                else EntitySource.REGEX
+            ),
             recognizer=item.recognizer,
             status=EntityStatus.SUGGESTED,
             bboxes=[],
