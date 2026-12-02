@@ -41,7 +41,7 @@ def _load_french_ner():
 
         return spacy.load(
             "fr_core_news_sm",
-            disable=["tagger", "parser", "attribute_ruler", "lemmatizer"],
+            disable=["tagger", "parser", "morphologizer", "attribute_ruler", "lemmatizer"],
         )
     except (ImportError, OSError):
         # Keep deterministic detection available in lightweight/test environments.
@@ -53,8 +53,10 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
     if nlp is None:
         return []
 
+    # fr_core_news_sm uses PER/ORG/LOC labels (not PERSON/GPE).
     label_mapping = {
         "PER": ("PERSON", 0.82),
+        "PERSON": ("PERSON", 0.82),
         "ORG": ("COMPANY_NAME", 0.80),
         "LOC": ("LOCATION", 0.74),
         "GPE": ("LOCATION", 0.74),
