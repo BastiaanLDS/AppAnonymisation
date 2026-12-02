@@ -17,5 +17,5 @@ from app.models.outbox_message import OutboxMessage
 __all__ = [
     "User", "Session", "AnonymizationProfile", "Project", "ProjectMember",
     "ProjectInvitation", "AllowDenyTerm", "Batch", "Document", "DocumentPage",
-    "DocumentArtifact", "Entity", "ProcessingJob", "PseudonymEntry", "OutboxMessage",
+    "DocumentArtifact", "Entity", "EntityReview", "ProcessingJob", "PseudonymEntry", "OutboxMessage",
 ]
