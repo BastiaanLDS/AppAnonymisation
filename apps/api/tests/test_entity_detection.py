@@ -124,3 +124,41 @@ def test_all_detections_preserve_exact_character_offsets() -> None:
     for item in detect_entities(text):
         assert text[item.start:item.end] == item.text
 
+
+
+
+def test_french_ner_ignores_identifier_labels_and_generic_headings(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    text = "SIREN SIRET TVA IBAN EUID RCS Identifiants invalides"
+    labels = [
+        ("SIREN", "ORG"),
+        ("SIRET", "LOC"),
+        ("TVA", "ORG"),
+        ("IBAN", "LOC"),
+        ("EUID", "ORG"),
+        ("RCS", "ORG"),
+        ("Identifiants invalides", "ORG"),
+    ]
+    entities = []
+    cursor = 0
+    for value, label in labels:
+        start = text.index(value, cursor)
+        entities.append(
+            SimpleNamespace(
+                text=value,
+                label_=label,
+                start_char=start,
+                end_char=start + len(value),
+            )
+        )
+        cursor = start + len(value)
+
+    class FakeNlp:
+        def __call__(self, _text):
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    assert detection._detect_with_french_ner(text) == []
