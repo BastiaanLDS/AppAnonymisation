@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,53 @@ PATTERNS = (
     ("PERSON", re.compile(r"\b[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}[ ]+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}\b"), 0.72, "unlabelled_full_name_heuristic"),
     ("PHONE_NUMBER", re.compile(r"(?<!\w)(?:\+33[ .-]?|0)[1-9](?:[ .-]?\d{2}){4}(?!\w)"), 0.95, "phone_fr_regex"),
 )
+
+
+@lru_cache(maxsize=1)
+def _load_french_ner():
+    """Load the local French spaCy NER pipeline once per API process."""
+    try:
+        import spacy
+
+        return spacy.load(
+            "fr_core_news_sm",
+            disable=["tagger", "parser", "attribute_ruler", "lemmatizer"],
+        )
+    except (ImportError, OSError):
+        # Keep deterministic detection available in lightweight/test environments.
+        return None
+
+
+def _detect_with_french_ner(text: str) -> list[Detection]:
+    nlp = _load_french_ner()
+    if nlp is None:
+        return []
+
+    label_mapping = {
+        "PER": ("PERSON", 0.82),
+        "ORG": ("COMPANY_NAME", 0.80),
+        "LOC": ("LOCATION", 0.74),
+        "GPE": ("LOCATION", 0.74),
+        "FAC": ("LOCATION", 0.74),
+    }
+    doc = nlp(text)
+    detections = []
+    for entity in doc.ents:
+        mapped = label_mapping.get(entity.label_)
+        if mapped is None or not entity.text.strip():
+            continue
+        entity_type, confidence = mapped
+        detections.append(
+            Detection(
+                entity_type=entity_type,
+                start=entity.start_char,
+                end=entity.end_char,
+                text=entity.text,
+                confidence=confidence,
+                recognizer=f"spacy_fr_core_news_sm_{entity.label_.lower()}",
+            )
+        )
+    return detections
 
 
 def _digits(value: str) -> str:
@@ -112,6 +160,12 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
                 confidence=confidence,
                 recognizer=recognizer,
             ))
+
+    # Add local French NER candidates; structured identifiers remain rule-based.
+    found.extend(
+        item for item in _detect_with_french_ner(text)
+        if item.confidence >= confidence_threshold
+    )
 
     # Prefer the most specific/longest detection when patterns overlap.
     found.sort(key=lambda item: (item.start, -(item.end - item.start), -item.confidence))
