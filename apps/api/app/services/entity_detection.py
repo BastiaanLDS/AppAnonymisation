@@ -18,14 +18,14 @@ class Detection:
 PATTERNS = (
     ("EMAIL_ADDRESS", re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"), 0.99, "email_regex"),
     ("IBAN", re.compile(r"(?i)\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b"), 0.99, "iban_regex"),
-    ("SIRET", re.compile(r"(?<!\d)(?:\d[ .-]?){13}\d(?!\d)"), 0.99, "siret_regex"),
-    ("SIREN", re.compile(r"(?<!\d)(?:\d[ .-]?){8}\d(?!\d)"), 0.98, "siren_regex"),
+    ("SIRET", re.compile(r"(?<![A-Z0-9])(?:\d[ .]?){13}\d(?![A-Z0-9])"), 0.99, "siret_regex"),
+    ("SIREN", re.compile(r"(?<![A-Z0-9])(?:\d[ .]?){8}\d(?![A-Z0-9])"), 0.98, "siren_regex"),
     ("VAT_NUMBER", re.compile(r"(?i)\b(?:FR[ ]?[0-9A-Z]{2}[ ]?(?:[0-9 ]{9})|(?:DE\d{9}|IT\d{11}|ES[A-Z0-9]\d{7}[A-Z0-9]|NL[A-Z0-9]{12}|BE0?\d{9}|LU\d{8}|IE[A-Z0-9]{8,9}|PT\d{9}|PL\d{10}|ATU\d{8}|DK\d{8}|SE\d{12}|FI\d{8}|EL\d{9}|CZ\d{8,10}|RO\d{2,10}))\b"), 0.98, "vat_number_regex"),
     ("EUID", re.compile(r"(?i)\bEUID\s*[:#-]?\s*([A-Z]{2}[A-Z0-9.-]{4,})"), 0.99, "euid_context_regex"),
-    ("RCS_NUMBER", re.compile(r"(?i)\bRCS\s+[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ .'-]{1,35}?\s+(?:[AB]\s*)?\d{3}[ .]?\d{3}[ .]?\d{3}\b"), 0.99, "rcs_context_regex"),
+    ("RCS_NUMBER", re.compile(r"(?i)\bRCS\s+(?:de\s+)?[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]*)?\s+(?:[AB]\s*)?\d{3}[ .]?\d{3}[ .]?\d{3}\b"), 0.99, "rcs_context_regex"),
     ("POSTAL_ADDRESS", re.compile(r"(?i)\b(?:(?:\d{1,5}\s*(?:bis|ter|quater)?\s+)?(?:rue|avenue|av\.?|boulevard|bd\.?|place|impasse|chemin|route|allée|allee|passage|quai|cours|square|résidence|residence|voie|lieu-dit)\s+[A-ZÀ-ÖØ-Þ0-9*#][A-ZÀ-ÖØ-Þa-zà-öø-ÿ0-9'’ .,*#-]{0,65})"), 0.90, "french_address_regex"),
     ("COMPANY_NAME", re.compile(r"\b[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5}[ ]+(?i:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS|ASSOCIATION|ASSO)\b"), 0.93, "company_legal_form_regex"),
-    ("COMPANY_NAME", re.compile(r"(?i:\b(?:société|societe|entreprise|groupe|établissement|etablissement|fournisseur|client))\s+(?:(?i:dénommée?|nommée?)\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+(?:(?i:(?:de|du|des|la|le|les|et|au|aux)\b|d')|[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*)){0,5})"), 0.86, "company_context_regex"),
+    ("COMPANY_NAME", re.compile(r"(?i:\b(?:raison\s+sociale|société|societe|entreprise|groupe|établissement|etablissement|fournisseur|client))\s*[:：]?\s*(?:(?i:dénommée?|nommée?)\s+)?[«“\"]?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+(?:(?i:(?:de|du|des|la|le|les|et|au|aux)\b|d')|[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*)){0,5})"), 0.86, "company_context_regex"),
     ("COMPANY_NAME", re.compile(r"(?i)\b(?:(?:directeur(?:\s+(?:général|juridique|commercial|financier|des\s+ressources\s+humaines))?|directrice(?:\s+(?:générale|juridique|commerciale|financière|des\s+ressources\s+humaines))?)|président(?:e)?|gérant(?:e)?|fondateur|fondatrice|responsable)\s+de\s+(?:la\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+(?:(?i:(?:de|du|des|la|le|les|et|au|aux)\b|d')|[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*)){0,5})"), 0.91, "company_role_context_regex"),
     ("PERSON", re.compile(r"(?im)^\s*nom\s*:\s*([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:[ -][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){1,3})\s*$"), 0.92, "labelled_name_fr_regex"),
     ("PERSON", re.compile(r"(?i)\b(?:M(?:onsieur)?|Mme?|Madame)\.?\s+([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:[ -][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){0,2})"), 0.90, "courtesy_title_name_regex"),
@@ -67,26 +67,46 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
     detections = []
     non_entity_labels = {
         "siren", "siret", "tva", "iban", "euid", "rcs",
-        "nom", "prenom", "prénom", "adresse", "personnes", "entreprises", "identifiants invalides",
+        "nom", "prenom", "prénom", "adresse", "personnes", "entreprises",
+        "identifiants invalides", "société", "societe", "fictive",
+        "document", "référence", "reference", "sas", "sarl", "conditions",
+        "raison", "coordonnées", "coordonnees", "eur", "eur ht", "ht",
+        "pas", "faux siret", "numéro", "numero",
     }
+    company_prefix = re.compile(
+        r"(?i)^(?:société|societe|entreprise|groupe|établissement|etablissement)\\s+"
+    )
+    person_prefix = re.compile(r"(?i)^(?:m\\.?|mme\\.?|mr\\.?|monsieur|madame)\\s+")
     for entity in doc.ents:
-        # spaCy sometimes labels form headings and identifier-field labels as
-        # organizations or locations. They are metadata, not identifying values.
-        normalized_text = " ".join(entity.text.casefold().split()).strip(" :;,.")
-        mapped = label_mapping.get(entity.label_)
+        # Remove titles and company labels that a model can include in its span.
+        raw_text = entity.text.splitlines()[0].strip()
+        leading = len(entity.text) - len(entity.text.lstrip())
+        entity_type, confidence = label_mapping.get(entity.label_, (None, 0.0))
+        company_match = company_prefix.match(raw_text)
+        person_match = person_prefix.match(raw_text)
+        if company_match:
+            raw_text = raw_text[company_match.end():].strip(" «»\\\"")
+            leading += company_match.end()
+            entity_type = "COMPANY_NAME"
+        elif person_match:
+            raw_text = raw_text[person_match.end():].strip()
+            leading += person_match.end()
+        normalized_text = " ".join(raw_text.casefold().split()).strip(" :;,.")
         if (
-            mapped is None
+            entity_type is None
             or not normalized_text
             or normalized_text in non_entity_labels
         ):
             continue
-        entity_type, confidence = mapped
+        # A location by itself is not part of the direct-identifier scope.
+        if entity_type == "LOCATION":
+            continue
         detections.append(
             Detection(
                 entity_type=entity_type,
-                start=entity.start_char,
-                end=entity.end_char,
-                text=entity.text,
+                start=entity.start_char + leading,
+                end=entity.start_char + leading + len(raw_text),
+                text=raw_text,
                 confidence=confidence,
                 recognizer=f"spacy_fr_core_news_sm_{entity.label_.lower()}",
             )
@@ -174,6 +194,15 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
                 # consume titles or company-context prefixes before the
                 # more specific recognizers can capture the actual value.
                 continue
+            if entity_type in {"SIREN", "SIRET"}:
+                # Do not extract digit runs from inside an IBAN-shaped value,
+                # even when that IBAN fails its checksum.
+                iban_like = re.compile(r"(?i)\\b[A-Z]{2}\\d{2}(?:\\s?[A-Z0-9]){11,30}\\b")
+                if any(
+                    iban_match.start() <= start and end <= iban_match.end()
+                    for iban_match in iban_like.finditer(text)
+                ):
+                    continue
             if confidence < confidence_threshold or not _valid_candidate(entity_type, candidate):
                 continue
             # Keep offsets aligned with the exact returned surface text.
