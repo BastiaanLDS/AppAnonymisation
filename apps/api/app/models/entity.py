@@ -1,4 +1,3 @@
-
 import uuid
 from datetime import datetime
 from typing import Any
@@ -162,6 +161,11 @@ class Entity(Base):
 
     reviewer: Mapped["User | None"] = relationship(
         foreign_keys=[reviewed_by],
+    )
+
+    reviews: Mapped[list["EntityReview"]] = relationship(
+        back_populates="entity",
+        cascade="all, delete-orphan",
     )
 
     __table_args__ = (
