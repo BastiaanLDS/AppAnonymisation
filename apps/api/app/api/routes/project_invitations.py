@@ -12,6 +12,7 @@ from app.api.project_permissions import require_project_role
 from app.db.session import get_db
 from app.models.project_invitation import ProjectInvitation
 from app.models.project_member import ProjectMember
+from app.models.user import User
 from app.schemas.invitations import (
     ProjectInvitationCreate, ProjectInvitationCreated, ProjectInvitationResponse,
 )
@@ -36,9 +37,11 @@ def create_project_invitation(
 
     email = str(payload.email).strip().lower()
     member = db.scalar(
-        select(ProjectMember).join(ProjectMember.user).where(
+        select(ProjectMember)
+        .join(ProjectMember.user)
+        .where(
             ProjectMember.project_id == project_id,
-            ProjectMember.user.has(email=email),
+            User.email == email,
         )
     )
     if member is not None:
