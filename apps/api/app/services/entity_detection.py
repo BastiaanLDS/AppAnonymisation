@@ -25,8 +25,8 @@ PATTERNS = (
     ("RCS_NUMBER", re.compile(r"(?i)\bRCS\s+[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ .'-]{1,35}?\s+(?:[AB]\s*)?\d{3}[ .]?\d{3}[ .]?\d{3}\b"), 0.99, "rcs_context_regex"),
     ("POSTAL_ADDRESS", re.compile(r"(?i)\b(?:(?:\d{1,5}\s*(?:bis|ter|quater)?\s+)?(?:rue|avenue|av\.?|boulevard|bd\.?|place|impasse|chemin|route|allée|allee|passage|quai|cours|square|résidence|residence|voie|lieu-dit)\s+[A-ZÀ-ÖØ-Þ0-9*#][A-ZÀ-ÖØ-Þa-zà-öø-ÿ0-9'’ .,*#-]{0,65})"), 0.90, "french_address_regex"),
     ("COMPANY_NAME", re.compile(r"\b[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5}[ ]+(?i:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS|ASSOCIATION|ASSO)\b"), 0.93, "company_legal_form_regex"),
-    ("COMPANY_NAME", re.compile(r"(?i:\b(?:société|societe|entreprise|groupe|établissement|etablissement|fournisseur|client))\s+(?:(?i:dénommée?|nommée?)\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"), 0.86, "company_context_regex"),
-    ("COMPANY_NAME", re.compile(r"(?i)\b(?:(?:directeur(?:\s+(?:général|juridique|commercial|financier|des\s+ressources\s+humaines))?|directrice(?:\s+(?:générale|juridique|commerciale|financière|des\s+ressources\s+humaines))?)|président(?:e)?|gérant(?:e)?|fondateur|fondatrice|responsable)\s+de\s+(?:la\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"), 0.91, "company_role_context_regex"),
+    ("COMPANY_NAME", re.compile(r"(?i:\b(?:société|societe|entreprise|groupe|établissement|etablissement|fournisseur|client))\s+(?:(?i:dénommée?|nommée?)\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+(?:(?i:de|du|des|d'|la|le|les|et|au|aux)|[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*)){0,5})"), 0.86, "company_context_regex"),
+    ("COMPANY_NAME", re.compile(r"(?i)\b(?:(?:directeur(?:\s+(?:général|juridique|commercial|financier|des\s+ressources\s+humaines))?|directrice(?:\s+(?:générale|juridique|commerciale|financière|des\s+ressources\s+humaines))?)|président(?:e)?|gérant(?:e)?|fondateur|fondatrice|responsable)\s+de\s+(?:la\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+(?:(?i:de|du|des|d'|la|le|les|et|au|aux)|[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*)){0,5})"), 0.91, "company_role_context_regex"),
     ("PERSON", re.compile(r"(?im)^\s*nom\s*:\s*([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:[ -][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){1,3})\s*$"), 0.92, "labelled_name_fr_regex"),
     ("PERSON", re.compile(r"(?i)\b(?:M(?:onsieur)?|Mme?|Madame)\.?\s+([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:[ -][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){0,2})"), 0.90, "courtesy_title_name_regex"),
     ("PERSON", re.compile(r"\b[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}[ ]+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}\b"), 0.72, "unlabelled_full_name_heuristic"),
@@ -67,7 +67,7 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
     detections = []
     non_entity_labels = {
         "siren", "siret", "tva", "iban", "euid", "rcs",
-        "nom", "prenom", "prénom", "adresse", "identifiants invalides",
+        "nom", "prenom", "prénom", "adresse", "personnes", "entreprises", "identifiants invalides",
     }
     for entity in doc.ents:
         # spaCy sometimes labels form headings and identifier-field labels as
