@@ -55,3 +55,8 @@ def test_detects_complete_and_obscured_address_variants() -> None:
     addresses = [item.text.lower() for item in results if item.entity_type == "POSTAL_ADDRESS"]
     assert any("7 rue des lilas" in value for value in addresses)
     assert any("7 rue" in value and "*" in value for value in addresses)
+
+
+def test_detects_rcs_without_legal_class_letter() -> None:
+    results = detect_entities("Immatriculée au RCS Nanterre 732 829 320.")
+    assert any(item.entity_type == "RCS_NUMBER" for item in results)
