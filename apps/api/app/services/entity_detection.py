@@ -74,9 +74,9 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
         "pas", "faux siret", "numéro", "numero",
     }
     company_prefix = re.compile(
-        r"(?i)^(?:société|societe|entreprise|groupe|établissement|etablissement)\\s+"
+        r"(?i)^(?:société|societe|entreprise|groupe|établissement|etablissement)\s+"
     )
-    person_prefix = re.compile(r"(?i)^(?:m\\.?|mme\\.?|mr\\.?|monsieur|madame)\\s+")
+    person_prefix = re.compile(r"(?i)^(?:m\\.?|mme\\.?|mr\\.?|monsieur|madame)\s+")
     for entity in doc.ents:
         # Remove titles and company labels that a model can include in its span.
         raw_text = entity.text.splitlines()[0].strip()
@@ -197,7 +197,7 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             if entity_type in {"SIREN", "SIRET"}:
                 # Do not extract digit runs from inside an IBAN-shaped value,
                 # even when that IBAN fails its checksum.
-                iban_like = re.compile(r"(?i)\\b[A-Z]{2}\\d{2}(?:\\s?[A-Z0-9]){11,30}\\b")
+                iban_like = re.compile(r"(?i)\\b[A-Z]{2}\\d{2}(?:\s?[A-Z0-9]){11,30}\\b")
                 if any(
                     iban_match.start() <= start and end <= iban_match.end()
                     for iban_match in iban_like.finditer(text)
