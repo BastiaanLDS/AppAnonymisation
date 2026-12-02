@@ -160,6 +160,20 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             else:
                 start, end = match.span()
             candidate = text[start:end].strip().rstrip(".,;:")
+            if (
+                recognizer == "unlabelled_full_name_heuristic"
+                and candidate.split()
+                and candidate.split()[0].casefold().rstrip(".")
+                in {
+                    "m", "mme", "mr", "mrs", "monsieur", "madame",
+                    "société", "societe", "entreprise", "groupe",
+                    "établissement", "etablissement", "fournisseur", "client",
+                }
+            ):
+                # Do not let the generic two-capitalized-words heuristic
+                # consume titles or company-context prefixes before the
+                # more specific recognizers can capture the actual value.
+                continue
             if confidence < confidence_threshold or not _valid_candidate(entity_type, candidate):
                 continue
             # Keep offsets aligned with the exact returned surface text.
