@@ -33,3 +33,38 @@ def db_test():
         return {"database": "ok", "result": result.scalar()}
     finally:
         db.close()
+
+from fastapi.openapi.utils import get_openapi
+
+
+def custom_openapi():
+    if app.openapi_schema:
+        return app.openapi_schema
+
+    schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        routes=app.routes,
+    )
+
+    # Keep Swagger UI file inputs working with arrays of UploadFile.
+    # FastAPI 0.129.1+ emits contentMediaType for binary uploads, but
+    # Swagger UI currently expects the OpenAPI 3.0 format=binary form.
+    schema["openapi"] = "3.0.3"
+    components = schema.get("components", {}).get("schemas", {})
+    for component in components.values():
+        for prop in component.get("properties", {}).values():
+            if prop.get("contentMediaType") == "application/octet-stream":
+                prop.pop("contentMediaType", None)
+                prop["format"] = "binary"
+
+            items = prop.get("items")
+            if isinstance(items, dict) and items.get("contentMediaType") == "application/octet-stream":
+                items.pop("contentMediaType", None)
+                items["format"] = "binary"
+
+    app.openapi_schema = schema
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi
