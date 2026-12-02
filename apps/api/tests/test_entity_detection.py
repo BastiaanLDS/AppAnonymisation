@@ -1,3 +1,4 @@
+import pytest
 from app.services.entity_detection import detect_entities
 
 
@@ -210,3 +211,68 @@ def test_french_ner_ignores_generic_heading_personnes(monkeypatch) -> None:
 
     monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
     assert detection._detect_with_french_ner(text) == []
+
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Jean Dupont", ("PERSON", "Jean Dupont")),
+        ("Mme Sophie Martin", ("PERSON", "Sophie Martin")),
+        ("Nom : Élodie Martin", ("PERSON", "Élodie Martin")),
+        ("Société Novalis Conseil", ("COMPANY_NAME", "Novalis Conseil")),
+        ("l'entreprise Bâtiments du Sud", ("COMPANY_NAME", "Bâtiments du Sud")),
+        ("Novalis Conseil SAS", ("COMPANY_NAME", "Novalis Conseil SAS")),
+        ("SIREN : 732 829 320", ("SIREN", "732 829 320")),
+        ("SIRET : 732 829 320 00074", ("SIRET", "732 829 320 00074")),
+        ("IBAN : FR76 3000 6000 0112 3456 7890 189", ("IBAN", "FR76 3000 6000 0112 3456 7890 189")),
+        ("TVA : FR 44 732829320", ("VAT_NUMBER", "FR 44 732829320")),
+        ("EUID : FR.RCS.PARIS.732829320", ("EUID", "FR.RCS.PARIS.732829320")),
+        ("RCS Paris B 732 829 320", ("RCS_NUMBER", "RCS Paris B 732 829 320")),
+        ("Adresse : 7 rue des Lilas, 75001 Paris", ("POSTAL_ADDRESS", "7 rue des Lilas, 75001 Paris")),
+        ("Adresse : 7 rue ******", ("POSTAL_ADDRESS", "7 rue ******")),
+    ],
+)
+def test_required_identifier_variants_are_detected(monkeypatch, text, expected) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    results = detection.detect_entities(text)
+    entity_type, value = expected
+    assert any(item.entity_type == entity_type and item.text == value for item in results)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "SIREN : 123456789",
+        "SIRET : 12345678901234",
+        "IBAN : FR0000000000000000000000000",
+        "TVA : FR00732829320",
+        "Un numéro de dossier 202612021234 ne constitue pas un SIREN.",
+        "Le montant de la facture est de 732,82 euros.",
+        "La réunion aura lieu demain à Paris.",
+    ],
+)
+def test_invalid_or_non_identifying_values_are_not_structured_identifiers(monkeypatch, text) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    results = detection.detect_entities(text)
+    structured_types = {"SIREN", "SIRET", "IBAN", "VAT_NUMBER", "EUID", "RCS_NUMBER"}
+    assert not any(item.entity_type in structured_types for item in results)
+
+
+def test_all_detection_offsets_match_exact_source_text(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    text = (
+        "Mme Sophie Martin représente Novalis Conseil SAS. "
+        "SIREN 732 829 320, SIRET 732 829 320 00074, "
+        "IBAN FR76 3000 6000 0112 3456 7890 189, "
+        "TVA FR 44 732829320, EUID FR.RCS.PARIS.732829320, "
+        "RCS Paris B 732 829 320, adresse 7 rue ******."
+    )
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    for item in detection.detect_entities(text):
+        assert text[item.start:item.end] == item.text
