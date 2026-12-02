@@ -59,7 +59,7 @@ def upgrade() -> None:
             ["actor_id"], ["users.id"], ondelete="RESTRICT",
         ),
         sa.ForeignKeyConstraint(
-            ["applied_by"], ["users.id"], ondelete="SET NULL",
+            ["applied_by"], ["users.id"], ondelete="RESTRICT",
         ),
         sa.PrimaryKeyConstraint("id"),
     )
