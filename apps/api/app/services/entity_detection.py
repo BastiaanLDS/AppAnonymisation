@@ -65,9 +65,20 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
     }
     doc = nlp(text)
     detections = []
+    non_entity_labels = {
+        "siren", "siret", "tva", "iban", "euid", "rcs",
+        "nom", "prenom", "prénom", "adresse", "identifiants invalides",
+    }
     for entity in doc.ents:
+        # spaCy sometimes labels form headings and identifier-field labels as
+        # organizations or locations. They are metadata, not identifying values.
+        normalized_text = " ".join(entity.text.casefold().split()).strip(" :;,.")
         mapped = label_mapping.get(entity.label_)
-        if mapped is None or not entity.text.strip():
+        if (
+            mapped is None
+            or not normalized_text
+            or normalized_text in non_entity_labels
+        ):
             continue
         entity_type, confidence = mapped
         detections.append(
