@@ -52,3 +52,6 @@ class Project(Base):
     members: Mapped[list["ProjectMember"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
+    invitations: Mapped[list["ProjectInvitation"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
