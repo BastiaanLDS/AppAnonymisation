@@ -97,7 +97,7 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
                 start, end = match.span(1)
             else:
                 start, end = match.span()
-            candidate = text[start:end].strip()
+            candidate = text[start:end].strip().rstrip(".,;:")
             if confidence < confidence_threshold or not _valid_candidate(entity_type, candidate):
                 continue
             # Keep offsets aligned with the exact returned surface text.
