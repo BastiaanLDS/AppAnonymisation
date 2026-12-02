@@ -3,6 +3,7 @@ from app.models.session import Session
 from app.models.anonymization_profile import AnonymizationProfile
 from app.models.project import Project
 from app.models.project_member import ProjectMember
+from app.models.project_invitation import ProjectInvitation
 from app.models.allow_deny_term import AllowDenyTerm
 from app.models.batch import Batch
 from app.models.document import Document
@@ -15,6 +16,6 @@ from app.models.outbox_message import OutboxMessage
 
 __all__ = [
     "User", "Session", "AnonymizationProfile", "Project", "ProjectMember",
-    "AllowDenyTerm", "Batch", "Document", "DocumentPage", "DocumentArtifact",
-    "Entity", "ProcessingJob", "PseudonymEntry", "OutboxMessage",
+    "ProjectInvitation", "AllowDenyTerm", "Batch", "Document", "DocumentPage",
+    "DocumentArtifact", "Entity", "ProcessingJob", "PseudonymEntry", "OutboxMessage",
 ]
