@@ -276,3 +276,99 @@ def test_all_detection_offsets_match_exact_source_text(monkeypatch) -> None:
     monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
     for item in detection.detect_entities(text):
         assert text[item.start:item.end] == item.text
+
+
+
+def test_rejects_reference_number_as_siren_and_digits_inside_invalid_iban(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    text = (
+        "Référence interne : DOS-2026-00482. "
+        "Faux IBAN : FR00 0000 0000 0000 0000 0000 000."
+    )
+    results = detection.detect_entities(text)
+    assert not any(item.entity_type in {"SIREN", "SIRET", "IBAN"} for item in results)
+
+
+def test_company_context_handles_quoted_name_and_raison_sociale(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    text = (
+        'Le client est la société « Les Jardins du Levant ». '
+        "Raison sociale : Atelier des Nuages."
+    )
+    results = detection.detect_entities(text)
+    companies = {
+        item.text for item in results if item.entity_type == "COMPANY_NAME"
+    }
+    assert "Les Jardins du Levant" in companies
+    assert "Atelier des Nuages" in companies
+    assert not any(
+        item.entity_type == "PERSON" and item.text == "Les Jardins"
+        for item in results
+    )
+
+
+def test_french_ner_cleans_titles_company_prefixes_and_multiline_spans(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    text = (
+        "Mme Élodie Martin. Société Novalis Conseil. "
+        "Élodie Martin\\nContact administratif."
+    )
+    spans = [
+        ("Mme Élodie Martin", "PER"),
+        ("Société Novalis Conseil", "PER"),
+        ("Élodie Martin\\nContact", "PER"),
+    ]
+    entities = []
+    cursor = 0
+    for value, label in spans:
+        start = text.index(value.replace("\\n", "\n"), cursor)
+        actual = value.replace("\\n", "\n")
+        entities.append(
+            SimpleNamespace(
+                text=actual,
+                label_=label,
+                start_char=start,
+                end_char=start + len(actual),
+            )
+        )
+        cursor = start + len(actual)
+
+    class FakeNlp:
+        def __call__(self, _text):
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection._detect_with_french_ner(text)
+    assert any(item.entity_type == "PERSON" and item.text == "Élodie Martin" for item in results)
+    assert any(item.entity_type == "COMPANY_NAME" and item.text == "Novalis Conseil" for item in results)
+    assert all(text[item.start:item.end] == item.text for item in results)
+    assert not any(item.text.endswith("Contact") for item in results)
+
+
+def test_french_ner_does_not_emit_locations_as_direct_identifiers(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    text = "La réunion aura lieu à Lyon."
+    start = text.index("Lyon")
+    entity = SimpleNamespace(
+        text="Lyon",
+        label_="LOC",
+        start_char=start,
+        end_char=start + len("Lyon"),
+    )
+
+    class FakeNlp:
+        def __call__(self, _text):
+            return SimpleNamespace(ents=[entity])
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    assert detection._detect_with_french_ner(text) == []
