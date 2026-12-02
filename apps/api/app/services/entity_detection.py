@@ -144,7 +144,7 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
     for entity_type, pattern, confidence, recognizer in PATTERNS:
         for match in pattern.finditer(text):
             # Capture only the identifier/name when a contextual prefix is used.
-            if match.lastindex and (entity_type in {"PERSON", "EUID"} or recognizer == "company_context_regex"):
+            if match.lastindex and (entity_type in {"PERSON", "EUID"} or recognizer in {"company_context_regex", "company_role_context_regex"}):
                 start, end = match.span(1)
             else:
                 start, end = match.span()
