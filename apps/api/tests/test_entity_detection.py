@@ -76,3 +76,12 @@ def test_french_ner_preserves_exact_character_offsets() -> None:
     results = detect_entities(text)
     for item in results:
         assert text[item.start:item.end] == item.text
+
+ 
+def test_company_role_context_overrides_spacy_person_misclassification() -> None:
+    text = "Sophie Martin, directrice juridique de Novalis Conseil, prépare le contrat."
+    results = detect_entities(text)
+    novalis = [item for item in results if item.text == "Novalis Conseil"]
+    assert len(novalis) == 1
+    assert novalis[0].entity_type == "COMPANY_NAME"
+    assert novalis[0].recognizer == "company_role_context_regex"
