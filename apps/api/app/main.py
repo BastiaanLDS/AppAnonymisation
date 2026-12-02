@@ -7,6 +7,7 @@ from app.api.routes.project_invitations import router as project_invitations_rou
 from app.api.routes.profiles import router as profiles_router
 from app.api.routes.entity_reviews import router as entity_reviews_router
 from app.api.routes.entities import router as entities_router
+from app.api.routes.documents import router as documents_router
 from app.db.session import SessionLocal
 
 app = FastAPI(title="AppAnonym API")
@@ -16,6 +17,7 @@ app.include_router(project_invitations_router)
 app.include_router(profiles_router)
 app.include_router(entities_router)
 app.include_router(entity_reviews_router)
+app.include_router(documents_router)
 
 
 @app.get("/health")
