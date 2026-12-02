@@ -60,3 +60,19 @@ def test_detects_complete_and_obscured_address_variants() -> None:
 def test_detects_rcs_without_legal_class_letter() -> None:
     results = detect_entities("Immatriculée au RCS Nanterre 732 829 320.")
     assert any(item.entity_type == "RCS_NUMBER" for item in results)
+
+
+def test_french_ner_detects_person_and_organization() -> None:
+    results = detect_entities(
+        "Emmanuel Macron a rencontré des représentants d'Airbus à Toulouse."
+    )
+    spacy_results = [item for item in results if item.recognizer.startswith("spacy_")]
+    assert any(item.entity_type == "PERSON" and item.text == "Emmanuel Macron" for item in spacy_results)
+    assert any(item.entity_type == "COMPANY_NAME" and item.text == "Airbus" for item in spacy_results)
+
+
+def test_french_ner_preserves_exact_character_offsets() -> None:
+    text = "Le siège social d'Airbus se trouve à Toulouse."
+    results = detect_entities(text)
+    for item in results:
+        assert text[item.start:item.end] == item.text
