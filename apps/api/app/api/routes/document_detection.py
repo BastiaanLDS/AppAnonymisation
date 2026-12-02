@@ -65,21 +65,45 @@ def detect_project_document_entities(
     input_hash = hashlib.sha256(
         f"{text_artifact.checksum_sha256}:hybrid-fr-detector-v4".encode("utf-8")
     ).hexdigest()
-    job = ProcessingJob(
-        document_id=document.id,
-        type=JobType.DETECT,
-        status=JobStatus.SUCCEEDED,
-        attempt=1,
-        progress=100,
-        stage="entities_detected",
-        input_hash=input_hash,
-        profile_id=document.profile_id,
-        profile_version=document.profile_version,
-        created_by=membership.user_id,
-        started_at=datetime.now(timezone.utc),
-        finished_at=datetime.now(timezone.utc),
+    now = datetime.now(timezone.utc)
+    job = db.scalar(
+        select(ProcessingJob).where(
+            ProcessingJob.document_id == document.id,
+            ProcessingJob.type == JobType.DETECT,
+            ProcessingJob.input_hash == input_hash,
+        )
     )
-    db.add(job)
+    if job is None:
+        job = ProcessingJob(
+            document_id=document.id,
+            type=JobType.DETECT,
+            status=JobStatus.SUCCEEDED,
+            attempt=1,
+            progress=100,
+            stage="entities_detected",
+            input_hash=input_hash,
+            profile_id=document.profile_id,
+            profile_version=document.profile_version,
+            created_by=membership.user_id,
+            started_at=now,
+            finished_at=now,
+        )
+        db.add(job)
+    else:
+        # The same document content and detector version can be processed again
+        # after its previous entities have been removed. Reuse the unique job
+        # record and increment its attempt instead of violating the unique key.
+        job.status = JobStatus.SUCCEEDED
+        job.attempt += 1
+        job.progress = 100
+        job.stage = "entities_detected"
+        job.profile_id = document.profile_id
+        job.profile_version = document.profile_version
+        job.created_by = membership.user_id
+        job.error_code = None
+        job.error_detail = None
+        job.started_at = now
+        job.finished_at = now
     db.flush()
 
     entities = [
