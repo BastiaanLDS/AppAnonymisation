@@ -13,9 +13,9 @@ class Detection:
 
 
 PATTERNS = (
-    ("EMAIL_ADDRESS", re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"), 0.99, "email_regex"),
-    ("PHONE_NUMBER", re.compile(r"(?<!\\w)(?:\\+33[ .-]?|0)[1-9](?:[ .-]?\\d{2}){4}(?!\\w)"), 0.95, "phone_fr_regex"),
-    ("PERSON", re.compile(r"(?im)^\\s*nom\\s*:\\s*([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:[ -][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){1,3})\\s*$"), 0.85, "labelled_name_fr_regex"),
+    ("EMAIL_ADDRESS", re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"), 0.99, "email_regex"),
+    ("PHONE_NUMBER", re.compile(r"(?<!\w)(?:\+33[ .-]?|0)[1-9](?:[ .-]?\d{2}){4}(?!\w)"), 0.95, "phone_fr_regex"),
+    ("PERSON", re.compile(r"(?im)^\s*nom\s*:\s*([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:[ -][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){1,3})\s*$"), 0.85, "labelled_name_fr_regex"),
 )
 
 
