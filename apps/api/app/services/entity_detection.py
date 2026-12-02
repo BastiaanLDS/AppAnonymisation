@@ -21,7 +21,7 @@ PATTERNS = (
     ("SIREN", re.compile(r"(?<!\d)(?:\d[ .-]?){8}\d(?!\d)"), 0.98, "siren_regex"),
     ("VAT_NUMBER", re.compile(r"(?i)\b(?:FR[ ]?[0-9A-Z]{2}[ ]?(?:[0-9 ]{9})|(?:DE\d{9}|IT\d{11}|ES[A-Z0-9]\d{7}[A-Z0-9]|NL[A-Z0-9]{12}|BE0?\d{9}|LU\d{8}|IE[A-Z0-9]{8,9}|PT\d{9}|PL\d{10}|ATU\d{8}|DK\d{8}|SE\d{12}|FI\d{8}|EL\d{9}|CZ\d{8,10}|RO\d{2,10}))\b"), 0.98, "vat_number_regex"),
     ("EUID", re.compile(r"(?i)\bEUID\s*[:#-]?\s*([A-Z]{2}[A-Z0-9.-]{4,})"), 0.99, "euid_context_regex"),
-    ("RCS_NUMBER", re.compile(r"(?i)\bRCS\s+[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ .'-]{1,35}?\s+[AB]\s*\d{3}[ .]?\d{3}[ .]?\d{3}\b"), 0.99, "rcs_context_regex"),
+    ("RCS_NUMBER", re.compile(r"(?i)\bRCS\s+[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ .'-]{1,35}?\s+(?:[AB]\s*)?\d{3}[ .]?\d{3}[ .]?\d{3}\b"), 0.99, "rcs_context_regex"),
     ("POSTAL_ADDRESS", re.compile(r"(?i)\b(?:(?:\d{1,5}\s*(?:bis|ter|quater)?\s+)?(?:rue|avenue|av\.?|boulevard|bd\.?|place|impasse|chemin|route|allée|allee|passage|quai|cours|square|résidence|residence|voie|lieu-dit)\s+[A-ZÀ-ÖØ-Þ0-9*#][A-ZÀ-ÖØ-Þa-zà-öø-ÿ0-9'’ .,*#-]{0,65})"), 0.90, "french_address_regex"),
     ("COMPANY_NAME", re.compile(r"(?i)\b[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5}[ ]+(?:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS|ASSOCIATION|ASSO)\b"), 0.93, "company_legal_form_regex"),
     ("COMPANY_NAME", re.compile(r"(?i)\b(?:société|societe|entreprise|groupe|établissement|etablissement|fournisseur|client)\s+(?:dénommée?\s+|nommée?\s+)?([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:[ ]+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"), 0.86, "company_context_regex"),
