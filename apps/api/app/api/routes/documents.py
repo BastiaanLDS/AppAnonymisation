@@ -37,7 +37,7 @@ SUPPORTED_TYPES = {
 
 
 def _safe_filename(filename: str) -> str:
-    name = PurePath(filename.replace("\\\\", "/")).name
+    name = PurePath(filename.replace("\\", "/")).name
     name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
     return name[:200] or "document"
 
@@ -52,6 +52,8 @@ def _validate_content(extension: str, content: bytes) -> None:
                 names = set(archive.namelist())
                 if "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
                     raise ValueError("Invalid XLSX package")
+                if sum(item.file_size for item in archive.infolist()) > 200 * 1024 * 1024:
+                    raise ValueError("XLSX package expands beyond the safety limit")
                 if archive.testzip() is not None:
                     raise ValueError("Corrupt XLSX package")
         except (zipfile.BadZipFile, ValueError):
@@ -108,7 +110,7 @@ async def upload_project_documents(
 
     for uploaded in files:
         original_name = uploaded.filename or ""
-        extension = PurePath(original_name.lower().replace("\\\\", "/")).suffix
+        extension = PurePath(original_name.lower().replace("\\", "/")).suffix
         if extension not in SUPPORTED_TYPES:
             raise HTTPException(
                 status_code=415,
@@ -140,7 +142,6 @@ async def upload_project_documents(
             )
         prepared.append((safe_name, SUPPORTED_TYPES[extension], content, checksum))
 
-    settings = get_settings()
     batch = Batch(
         project_id=project_id,
         status=BatchStatus.PENDING,
