@@ -10,9 +10,9 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     access_token_ttl: int = Field(default=900, ge=60, le=3600)
     refresh_token_ttl: int = Field(default=1209600, ge=3600, le=2592000)
-    s3_endpoint: str
-    s3_access_key: str
-    s3_secret_key: str
+    s3_endpoint: str = "http://localhost:9000"
+    s3_access_key: str = "appanonym"
+    s3_secret_key: str = "appanonym-secret"
     s3_bucket_originals: str = "originals"
     s3_bucket_artifacts: str = "artifacts"
 
