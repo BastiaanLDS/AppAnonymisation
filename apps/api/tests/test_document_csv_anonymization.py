@@ -11,8 +11,9 @@ from app.services.document_extraction import extract_document_text
 from app.services.pseudonymization import canonicalize_identity
 
 
-def make_entity(source: str, extracted: str, replacement: str, status=EntityStatus.ACCEPTED):
-    start = extracted.index(source)
+def make_entity(source: str, extracted: str, replacement: str, status=EntityStatus.ACCEPTED, occurrence: int = 0):
+    positions = [index for index in range(len(extracted)) if extracted.startswith(source, index)]
+    start = positions[occurrence]
     return SimpleNamespace(
         id=uuid4(),
         char_start=start,
@@ -31,8 +32,9 @@ def test_anonymizes_csv_cells_and_preserves_accounting_structure():
     ).encode("utf-8")
     extracted = extract_document_text("fec.csv", original)
     entities = [
-        make_entity("YouTrust", extracted, "SOCIETE_001"),
+        make_entity("YouTrust", extracted, "SOCIETE_001", occurrence=0),
         make_entity("YouTrust SAS", extracted, "SOCIETE_001"),
+        make_entity("YouTrust", extracted, "SOCIETE_001", occurrence=2),
     ]
 
     output, count = render_anonymized_csv(original, extracted, entities)
