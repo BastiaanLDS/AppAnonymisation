@@ -173,7 +173,7 @@ def _valid_candidate(entity_type: str, value: str) -> bool:
 
 def _is_fec_text(text: str) -> bool:
     """Identify a tab-separated French FEC from its mandatory column header."""
-    first_line = next((line for line in text.splitlines() if line.strip()), "")
+    first_line = next((line for line in text.splitlines() if line.strip()), "").lstrip("\ufeff")
     columns = {value.strip().casefold() for value in first_line.split("\t")}
     required = {"journalcode", "ecriturenum", "ecrituredate", "comptenum", "ecriturelib", "debit", "credit"}
     return required.issubset(columns)
@@ -239,7 +239,10 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             if is_fec and recognizer == "unlabelled_full_name_heuristic":
                 continue
             if is_fec and entity_type == "COMPANY_NAME":
-                candidate = re.sub(r"(?i)^(?:client|fournisseur|capital)\s+", "", candidate).strip()
+                prefix = re.match(r"(?i)^(?:client|fournisseur|capital)\s+", candidate)
+                if prefix:
+                    start += prefix.end()
+                    candidate = candidate[prefix.end():].strip()
                 if not candidate:
                     continue
             if (
