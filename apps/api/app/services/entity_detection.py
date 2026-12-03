@@ -71,7 +71,8 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
         "identifiants invalides", "société", "societe", "fictive",
         "document", "référence", "reference", "sas", "sarl", "conditions",
         "raison", "coordonnées", "coordonnees", "eur", "eur ht", "ht",
-        "pas", "faux siret", "numéro", "numero",
+        "pas", "faux siret", "numéro", "numero", "monsieur", "madame",
+        "rcs de nanterre", "rcs de paris", "rcs de lyon", "fictive",
     }
     company_prefix = re.compile(
         r"(?i)^(?:société|societe|entreprise|groupe|établissement|etablissement)\s+"
@@ -203,6 +204,23 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
                     for iban_match in iban_like.finditer(text)
                 ):
                     continue
+            # Reject generic headings, legal labels and one-letter fragments
+            # accidentally captured after a company-context cue.
+            normalized_candidate = " ".join(candidate.casefold().split()).strip(" :;,.-")
+            if recognizer == "company_context_regex" and (
+                len(normalized_candidate) < 3
+                or normalized_candidate in {
+                    "fictive", "raison", "société", "societe", "entreprise",
+                    "document", "conditions", "coordonnées", "coordonnees",
+                    "numéro", "numero", "s",
+                }
+            ):
+                continue
+            if (
+                recognizer == "unlabelled_full_name_heuristic"
+                and normalized_candidate in {"les jardins", "les jardins du"}
+            ):
+                continue
             if confidence < confidence_threshold or not _valid_candidate(entity_type, candidate):
                 continue
             # Keep offsets aligned with the exact returned surface text.
