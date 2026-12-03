@@ -337,3 +337,120 @@ def test_xlsx_balance_ignores_additional_accounting_columns_and_keeps_identity_c
         for item in results
     )
     assert all(extracted[item.start:item.end] == item.text for item in results)
+
+
+
+def test_xlsx_balance_handles_unusual_accounting_headers_without_losing_identity_columns(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Écritures"
+    sheet.append([
+        "DATE COMPTABLE",
+        "CODE JRNL",
+        "LIBELLÉ ÉCRITURE",
+        "N° COMPTE",
+        "NOM DU TIERS",
+        "CONTACT",
+    ])
+    sheet.append([
+        "31/01/2026",
+        "ACH",
+        "RÈGLEMENT FOURNITURES",
+        "401000",
+        "ALPHA SERVICES",
+        "CLAIRE MOREAU",
+    ])
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    extracted = extract_document_text("ecritures_headers_atypiques.xlsx", buffer.getvalue())
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (
+                ("31/01/2026", "ORG"),
+                ("ACH", "ORG"),
+                ("RÈGLEMENT FOURNITURES", "ORG"),
+                ("401000", "ORG"),
+                ("ALPHA SERVICES", "ORG"),
+                ("CLAIRE MOREAU", "PER"),
+            ):
+                start = value.casefold().find(phrase.casefold())
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=value[start:start + len(phrase)],
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(extracted)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("COMPANY_NAME", "ALPHA SERVICES") in values
+    assert ("PERSON", "CLAIRE MOREAU") in values
+    assert not any(
+        item.text in {"31/01/2026", "ACH", "RÈGLEMENT FOURNITURES", "401000"}
+        for item in results
+    )
+    assert all(extracted[item.start:item.end] == item.text for item in results)
+
+
+def test_xlsx_balance_keeps_identity_values_in_ambiguous_uppercase_columns(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Tiers"
+    sheet.append(["CODE", "NOM DU TIERS", "CONTACT", "LIBELLÉ"])
+    sheet.append(["T-001", "GROUPE HORIZON", "PAUL DURAND", "FOURNITURES"])
+    sheet.append(["T-002", "ORION CONSEIL", "MARIE LENOIR", "PRESTATIONS"])
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    extracted = extract_document_text("tiers_colonnes_ambigues.xlsx", buffer.getvalue())
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (
+                ("CODE", "ORG"),
+                ("NOM DU TIERS", "ORG"),
+                ("CONTACT", "ORG"),
+                ("LIBELLÉ", "ORG"),
+                ("GROUPE HORIZON", "ORG"),
+                ("PAUL DURAND", "PER"),
+                ("FOURNITURES", "ORG"),
+                ("ORION CONSEIL", "ORG"),
+                ("MARIE LENOIR", "PER"),
+                ("PRESTATIONS", "ORG"),
+            ):
+                start = value.casefold().find(phrase.casefold())
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=value[start:start + len(phrase)],
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(extracted)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("COMPANY_NAME", "GROUPE HORIZON") in values
+    assert ("PERSON", "PAUL DURAND") in values
+    assert ("COMPANY_NAME", "ORION CONSEIL") in values
+    assert ("PERSON", "MARIE LENOIR") in values
+    assert not any(item.text in {"FOURNITURES", "PRESTATIONS"} for item in results)
+    assert all(extracted[item.start:item.end] == item.text for item in results)
