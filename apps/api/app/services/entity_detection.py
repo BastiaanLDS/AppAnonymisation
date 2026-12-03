@@ -185,16 +185,16 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
     """Detect names in FEC labels only when an accounting label gives useful context."""
     detections: list[Detection] = []
     person_context = re.compile(
-        r"(?i)\b(?:capital|gérant(?:e)?|associé(?:e)?|rémunération(?:\s+gérant(?:e)?)?|paie)\s+"
+        r"(?i:\b(?:capital|gérant(?:e)?|associé(?:e)?|rémunération(?:\s+gérant(?:e)?)?|paie))\s+"
         r"(?!EURL\b|SARL\b|SASU?\b)"
-        r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){0,2})"
+        r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){1,2})"
     )
     company_prefix = re.compile(
         r"(?i)\b((?:EURL|SARL|SASU?|SA|SNC|SCI|SCOP|SELARL|SELAS)\s+"
         r"[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"
     )
     company_context = re.compile(
-        r"(?i)\b(?:client|fournisseur|capital)\s+"
+        r"(?i:\b(?:client|fournisseur|capital))\s+"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:de|du|des|la|le|les|et)\s+[A-ZÀ-ÖØ-Þ]?[A-Za-zÀ-ÖØ-öø-ÿ'-]+|\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*){0,5})"
     )
     cabinet_context = re.compile(
