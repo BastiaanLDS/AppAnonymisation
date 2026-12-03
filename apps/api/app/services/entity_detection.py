@@ -206,6 +206,22 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
             value = row[column_index]
             if not value:
                 continue
+            if column_index == 7:
+                # CompAuxLib identifies the third party; only ORG spans are
+                # meaningful here. Ignore PER/LOC spans from nearby places.
+                for item in _detect_with_french_ner(value):
+                    if item.entity_type != "COMPANY_NAME":
+                        continue
+                    candidate = re.sub(r"(?i)\s+compte\s+pro$", "", item.text).strip()
+                    if candidate:
+                        detections.append(Detection(
+                            entity_type="COMPANY_NAME",
+                            start=field_start + item.start,
+                            end=field_start + item.start + len(candidate),
+                            text=candidate,
+                            confidence=item.confidence,
+                            recognizer=item.recognizer,
+                        ))
             for pattern, entity_type, recognizer, confidence in (
                 (person_context, "PERSON", "fec_person_context_regex", 0.90),
                 (company_prefix, "COMPANY_NAME", "fec_company_legal_form_regex", 0.93),
