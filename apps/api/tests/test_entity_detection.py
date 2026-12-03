@@ -461,15 +461,15 @@ def test_fec_detects_company_names_from_compte_lib_and_compauxlib(monkeypatch) -
 
     monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
     header = (
-        "JournalCode\\tJournalLib\\tEcritureNum\\tEcritureDate\\tCompteNum\\tCompteLib\\t"
-        "CompAuxNum\\tCompAuxLib\\tPieceRef\\tPieceDate\\tEcritureLib\\tDebit\\tCredit"
+        "JournalCode\tJournalLib\tEcritureNum\tEcritureDate\tCompteNum\tCompteLib\t"
+        "CompAuxNum\tCompAuxLib\tPieceRef\tPieceDate\tEcritureLib\tDebit\tCredit"
     )
     rows = [
-        "VT\\tVentes\\t1\\t20260115\\t411000\\tClient Groupe Santé Bourgogne\\tCLI001\\tCHU Dijon Bourgogne\\tFAC1\\t20260115\\tMission audit sécurité SI\\t100\\t0",
-        "VT\\tVentes\\t2\\t20260120\\t411000\\tClient YouTrust SAS\\tCLI002\\tYouTrust SAS\\tFAC2\\t20260120\\tDéveloppement module signature électronique\\t100\\t0",
-        "OD\\tOpérations diverses\\t3\\t20260131\\t646000\\tCotisations TNS URSSAF Bourgogne\\tURS01\\t\\tURS1\\t20260131\\tCotisations sociales gérant\\t100\\t0",
+        "VT\tVentes\t1\t20260115\t411000\tClient Groupe Santé Bourgogne\tCLI001\tCHU Dijon Bourgogne\tFAC1\t20260115\tMission audit sécurité SI\t100\t0",
+        "VT\tVentes\t2\t20260120\t411000\tClient YouTrust SAS\tCLI002\tYouTrust SAS\tFAC2\t20260120\tDéveloppement module signature électronique\t100\t0",
+        "OD\tOpérations diverses\t3\t20260131\t646000\tCotisations TNS URSSAF Bourgogne\tURS01\t\tURS1\t20260131\tCotisations sociales gérant\t100\t0",
     ]
-    text = header + "\\n" + "\\n".join(rows) + "\\n"
+    text = header + "\n" + "\n".join(rows) + "\n"
     results = detection.detect_entities(text)
     values = {(item.entity_type, item.text) for item in results}
 
