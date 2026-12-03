@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.project_permissions import require_project_role
@@ -18,6 +18,8 @@ from app.models.processing_job import ProcessingJob
 from app.models.project_member import ProjectMember
 from app.schemas.pseudonymization import (
     AnonymizedTextResponse,
+    AnonymizedTextVersion,
+    AnonymizedTextVersionsResponse,
     PseudonymizationPreparationResponse,
     PseudonymizedEntity,
 )
@@ -73,11 +75,13 @@ def anonymize_project_text_document(
     db: Annotated[Session, Depends(get_db)],
 ) -> AnonymizedTextResponse:
     document = db.scalar(
-        select(Document).where(
+        select(Document)
+        .where(
             Document.id == document_id,
             Document.project_id == project_id,
             Document.deleted_at.is_(None),
         )
+        .with_for_update()
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -86,15 +90,6 @@ def anonymize_project_text_document(
             status_code=415,
             detail="This first anonymized export supports TXT files only; CSV and XLSX exports are not enabled yet.",
         )
-
-    existing_output = db.scalar(
-        select(DocumentArtifact).where(
-            DocumentArtifact.document_id == document_id,
-            DocumentArtifact.kind == ArtifactKind.ANONYMIZED_TEXT,
-        )
-    )
-    if existing_output is not None:
-        raise HTTPException(status_code=409, detail="An anonymized text artifact already exists")
 
     text_artifact = db.scalar(
         select(DocumentArtifact).where(
@@ -128,8 +123,15 @@ def anonymize_project_text_document(
         raise HTTPException(status_code=502, detail="Unable to prepare anonymized text") from None
 
     now = datetime.now(timezone.utc)
+    previous_versions = db.scalar(
+        select(func.count()).select_from(DocumentArtifact).where(
+            DocumentArtifact.document_id == document_id,
+            DocumentArtifact.kind == ArtifactKind.ANONYMIZED_TEXT,
+        )
+    ) or 0
+    version = previous_versions + 1
     input_hash = hashlib.sha256(
-        f"{text_artifact.checksum_sha256}:pseudonymized-text-v1".encode("utf-8")
+        f"{text_artifact.checksum_sha256}:pseudonymized-text-v1:version-{version}".encode("utf-8")
     ).hexdigest()
     job = ProcessingJob(
         document_id=document_id,
@@ -148,7 +150,7 @@ def anonymize_project_text_document(
     db.add(job)
     db.flush()
     filename = PurePath(document.original_filename).stem + ".anonymized.txt"
-    storage_key = f"projects/{project_id}/documents/{document_id}/artifacts/{filename}"
+    storage_key = f"projects/{project_id}/documents/{document_id}/artifacts/anonymized-text/v{version}/{job.id}.txt"
     try:
         upload_artifact(storage_key, output_bytes, "text/plain; charset=utf-8")
         db.add(
@@ -173,9 +175,57 @@ def anonymize_project_text_document(
         filename=filename,
         replaced_entity_count=len(assignments),
         byte_count=len(output_bytes),
+        version=version,
         created_at=now,
     )
 
+
+
+@router.get(
+    "/{document_id}/anonymized-text/versions",
+    response_model=AnonymizedTextVersionsResponse,
+)
+def list_anonymized_text_versions(
+    project_id: UUID,
+    document_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> AnonymizedTextVersionsResponse:
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    artifacts = list(
+        db.scalars(
+            select(DocumentArtifact)
+            .where(
+                DocumentArtifact.document_id == document_id,
+                DocumentArtifact.kind == ArtifactKind.ANONYMIZED_TEXT,
+            )
+            .order_by(DocumentArtifact.created_at.asc(), DocumentArtifact.id.asc())
+        ).all()
+    )
+    stem = PurePath(document.original_filename).stem
+    return AnonymizedTextVersionsResponse(
+        document_id=document_id,
+        versions=[
+            AnonymizedTextVersion(
+                version=index,
+                filename=f"{stem}.anonymized.v{index}.txt",
+                checksum_sha256=artifact.checksum_sha256,
+                byte_count=artifact.size_bytes,
+                created_at=artifact.created_at,
+            )
+            for index, artifact in enumerate(artifacts, start=1)
+        ],
+        latest_version=len(artifacts) or None,
+    )
 
 
 @router.get("/{document_id}/anonymized-text")
@@ -195,10 +245,12 @@ def download_anonymized_text_document(
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
     artifact = db.scalar(
-        select(DocumentArtifact).where(
+        select(DocumentArtifact)
+        .where(
             DocumentArtifact.document_id == document_id,
             DocumentArtifact.kind == ArtifactKind.ANONYMIZED_TEXT,
         )
+        .order_by(DocumentArtifact.created_at.desc(), DocumentArtifact.id.desc())
     )
     if artifact is None:
         raise HTTPException(status_code=404, detail="Anonymized text artifact not found")
