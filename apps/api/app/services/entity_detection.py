@@ -148,7 +148,7 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
         "pas", "faux siret", "numéro", "numero", "monsieur", "madame",
         "rcs de nanterre", "rcs de paris", "rcs de lyon",
     }
-    company_prefix = re.compile(r"(?i)^(?:société|societe|entreprise|groupe|établissement|etablissement)\s+")
+    company_prefix = re.compile(r"(?i)^(?:société|societe|entreprise|établissement|etablissement)\s+")
     person_prefix = re.compile(r"(?i)^(?:m\.?|mme\.?|mr\.?|monsieur|madame)\s+")
 
     def collect(doc, offset_map: list[int] | None = None, uppercase_only: bool = False) -> list[Detection]:
