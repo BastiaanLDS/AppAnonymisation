@@ -87,6 +87,65 @@ def _tabular_header_ranges(text: str) -> list[tuple[int, int]]:
     return ranges
 
 
+def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
+    """Exclude NER from cells under clearly non-identity accounting columns.
+
+    The decision is based on each table's own header and column position,
+    not on the content or capitalization of individual data values.
+    """
+    lines = text.splitlines(keepends=True)
+    header_ranges = _tabular_header_ranges(text)
+    header_starts = {start for start, _ in header_ranges}
+    non_entity_headers = {
+        "intitule", "intitule du compte", "description", "description du compte",
+        "nature", "solde", "debit", "credit", "montant", "total",
+        "report", "report a", "report a nouveau", "numero de compte",
+        "compte", "compte general", "code", "code compte",
+    }
+
+    def normalize(value: str) -> str:
+        value = unicodedata.normalize("NFKD", value.casefold())
+        return "".join(char for char in value if not unicodedata.combining(char)).strip()
+
+    ranges: list[tuple[int, int]] = []
+    offset = 0
+    excluded_columns: set[int] = set()
+    in_table = False
+    for line in lines:
+        raw = line.rstrip("\\r\\n")
+        stripped = raw.strip()
+        if offset in header_starts and not stripped.startswith("[Feuille :"):
+            cells = raw.split("\\t")
+            excluded_columns = {
+                index for index, cell in enumerate(cells)
+                if normalize(cell) in non_entity_headers
+            }
+            in_table = True
+            offset += len(line)
+            continue
+        if stripped.startswith("[Feuille :"):
+            in_table = False
+            excluded_columns = set()
+        elif not stripped:
+            in_table = False
+            excluded_columns = set()
+        elif in_table:
+            cells = raw.split("\\t")
+            if len(cells) <= 1:
+                in_table = False
+                excluded_columns = set()
+            else:
+                cell_offset = offset
+                for index, cell in enumerate(cells):
+                    if index in excluded_columns and cell.strip():
+                        leading = len(cell) - len(cell.lstrip())
+                        trailing = len(cell.rstrip())
+                        ranges.append((cell_offset + leading, cell_offset + trailing))
+                    cell_offset += len(cell) + 1
+        offset += len(line)
+    return ranges
+
+
 def _overlaps_ranges(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
     return any(start < range_end and range_start < end for range_start, range_end in ranges)
 
