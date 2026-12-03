@@ -272,7 +272,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
     """Detect names in FEC fields using explicit semantic context, independent of case."""
     detections: list[Detection] = []
     person_context = re.compile(
-        r"(?i)\b(?:capital|gérant(?:e)?|associé(?:e)?|rémunération\s+gérant(?:e)?)\s+"
+        r"(?i)\b(?:capital|g[eé]rant(?:e)?|associ[eé](?:e)?|r[eé]mun[eé]ration\s+g[eé]rant(?:e)?)\s+"
         r"(?!EURL\b|SARL\b|SASU?\b)"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]+(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]+){1,2})"
     )
@@ -295,7 +295,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"(?:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\b)"
     )
     person_single_context = re.compile(
-        r"(?i)\b(?:gérant(?:e)?)\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]{1,30})\b"
+        r"(?i)\b(?:g[eé]rant(?:e)?)\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]{1,30})\b"
     )
     company_invoice_context = re.compile(
         r"(?i)\b(?:facture|facturation|paiement)\s+(?:de\s+)?"
