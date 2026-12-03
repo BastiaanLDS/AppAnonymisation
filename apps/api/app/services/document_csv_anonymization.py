@@ -17,7 +17,7 @@ class CsvCellSpan:
 
 
 def _decode_csv(content: bytes) -> tuple[str, str, bool]:
-    has_bom = content.startswith(b"\\xef\\xbb\\xbf")
+    has_bom = content.startswith(b"\xef\xbb\xbf")
     try:
         return content.decode("utf-8-sig"), "utf-8", has_bom
     except UnicodeDecodeError:
@@ -29,7 +29,7 @@ def _decode_csv(content: bytes) -> tuple[str, str, bool]:
 
 def _detect_dialect(text: str) -> csv.Dialect:
     try:
-        return csv.Sniffer().sniff(text[:8192], delimiters=",;\\t|")
+        return csv.Sniffer().sniff(text[:8192], delimiters=",;\t|")
     except csv.Error:
         return csv.excel
 
@@ -55,14 +55,14 @@ def _canonical_text_and_spans(rows: list[list[str]]) -> tuple[str, list[list[Csv
                     leading_whitespace=leading,
                 )
             )
-        line = "\\t".join(cells).rstrip()
+        line = "\t".join(cells).rstrip()
         lines.append(line)
         all_spans.append(spans)
         offset += len(line) + 1
-    canonical = "\\n".join(lines)
+    canonical = "\n".join(lines)
     # Match extract_document_text's outer/line normalization exactly.
-    canonical = canonical.replace("\\x00", "").replace("\\r\\n", "\\n").replace("\\r", "\\n")
-    canonical = "\\n".join(line.rstrip() for line in canonical.split("\\n")).strip()
+    canonical = canonical.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+    canonical = "\n".join(line.rstrip() for line in canonical.split("\n")).strip()
     return canonical, all_spans
 
 
@@ -139,10 +139,10 @@ def render_anonymized_csv(
         escapechar=dialect.escapechar,
         doublequote=dialect.doublequote,
         quoting=dialect.quoting,
-        lineterminator=getattr(dialect, "lineterminator", "\\r\\n"),
+        lineterminator=getattr(dialect, "lineterminator", "\r\n"),
     )
     writer.writerows(rows)
     encoded = output.getvalue().encode(encoding)
     if has_bom:
-        encoded = b"\\xef\\xbb\\xbf" + encoded
+        encoded = b"\xef\xbb\xbf" + encoded
     return encoded, replaced_count
