@@ -103,7 +103,7 @@ def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
         "date comptable", "date ecriture", "date d operation",
         "journal", "journal code", "journal libelle", "code journal", "code jrnl",
         "numero", "numero de piece", "num piece", "piece", "reference piece",
-        "n compte", "numero compte", "numero de compte general",
+        "n compte", "n° compte", "numero compte", "numero de compte general",
         "reference", "ref", "mouvement", "libelle mouvement",
         "intitule", "intitule du compte", "description", "description du compte",
         "libelle ecriture", "libelle de l ecriture", "libelle compte",
