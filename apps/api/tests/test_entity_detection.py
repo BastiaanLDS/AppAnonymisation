@@ -318,12 +318,12 @@ def test_french_ner_cleans_titles_company_prefixes_and_multiline_spans(monkeypat
 
     text = (
         "Mme Élodie Martin. Société Novalis Conseil. "
-        "Élodie Martin\\nContact administratif."
+        "Élodie Martin\nContact administratif."
     )
     spans = [
         ("Mme Élodie Martin", "PER"),
         ("Société Novalis Conseil", "PER"),
-        ("Élodie Martin\\nContact", "PER"),
+        ("Élodie Martin\nContact", "PER"),
     ]
     entities = []
     cursor = 0
