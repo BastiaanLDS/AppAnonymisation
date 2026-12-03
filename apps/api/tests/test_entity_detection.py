@@ -507,42 +507,46 @@ def test_fec_detects_single_word_names_in_explicit_accounting_contexts(monkeypat
     assert all(text[item.start:item.end] == item.text for item in results)
 
 
-@pytest.mark.parametrize(
-    "label",
-    [
-        "SOLDE",
-        "CRÉDIT",
-        "CREDIT",
-        "REPORT A",
-        "REPORT À NOUVEAU",
-        "COMPTE",
-        "LIBELLÉ",
-        "JOURNAL",
-        "DATE",
-        "MONTANT",
-        "DEBIT",
-    ],
-)
-def test_accounting_labels_are_not_entities_even_when_uppercase(monkeypatch, label) -> None:
+
+def test_structural_table_headers_are_excluded_without_accounting_word_list(monkeypatch) -> None:
     from types import SimpleNamespace
 
     import app.services.entity_detection as detection
 
-    text = f"En-tête comptable : {label}"
-    start = text.index(label)
-    entity = SimpleNamespace(
-        text=label,
-        label_="ORG",
-        start_char=start,
-        end_char=start + len(label),
+    text = (
+        "[Feuille : Balance]\n"
+        "Compte\tLibellé\tSOLDE\tCRÉDIT\tREPORT A\tDate opération\n"
+        "401000\tFOURNISSEUR DUPONT\t100\t0\t0\t2026-01-31\n"
     )
 
     class FakeNlp:
-        def __call__(self, _text):
-            return SimpleNamespace(ents=[entity])
+        def __call__(self, value):
+            entities = []
+            for label in ("SOLDE", "CRÉDIT", "REPORT A", "Libellé"):
+                start = value.casefold().index(label.casefold())
+                entities.append(SimpleNamespace(
+                    text=value[start:start + len(label)],
+                    label_="ORG",
+                    start_char=start,
+                    end_char=start + len(label),
+                ))
+            return SimpleNamespace(ents=entities)
 
     monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
     assert detection.detect_entities(text) == []
+
+
+def test_table_header_detection_uses_layout_not_known_accounting_terms() -> None:
+    import app.services.entity_detection as detection
+
+    text = (
+        "Code\tIntitulé opération\tValeur antérieure\tMouvement période\tValeur finale\n"
+        "401000\tFOURNISSEUR DUPONT\t100\t25\t125\n"
+    )
+    ranges = detection._tabular_header_ranges(text)
+    header = text.splitlines()[0]
+    assert len(ranges) == 1
+    assert text[ranges[0][0]:ranges[0][1]] == header
 
 
 def test_fec_contextual_names_are_detected_when_values_are_uppercase(monkeypatch) -> None:
@@ -556,6 +560,10 @@ def test_fec_contextual_names_are_detected_when_values_are_uppercase(monkeypatch
     rows = [
         "OD\tOPERATIONS DIVERSES\t1\t20261201\t641100\tREMUNERATION GERANT BASTIAAN\t\t\t"
         "PAIE1\t20261201\tFACTURE CLIENT YOUTRUST SAS\t100\t0",
+        "VT\tVENTES\t2\t20261202\t411000\tCLIENT GROUPE SANTE BOURGOGNE\tCLI1\t"
+        "CHU DIJON BOURGOGNE\tFAC2\t20261202\tMISSION AUDIT\t200\t0",
+        "OD\tOPERATIONS DIVERSES\t3\t20261203\t641100\tREMUNERATION MENSUELLE\t\t\t"
+        "PAIE3\t20261203\tCOTISATIONS SOCIALES\t100\t0",
     ]
     text = header + "\n" + "\n".join(rows) + "\n"
 
@@ -564,19 +572,23 @@ def test_fec_contextual_names_are_detected_when_values_are_uppercase(monkeypatch
 
     assert ("PERSON", "BASTIAAN") in values
     assert ("COMPANY_NAME", "YOUTRUST SAS") in values
+    assert ("COMPANY_NAME", "GROUPE SANTE BOURGOGNE") in values
+    assert ("COMPANY_NAME", "CHU DIJON BOURGOGNE") in values
     assert not any(
-        item.text in {"SOLDE", "CREDIT", "REPORT A", "OPERATIONS DIVERSES"}
+        item.entity_type == "PERSON" and item.text in {"MENSUELLE", "SOCIALES"}
         for item in results
     )
     assert all(text[item.start:item.end] == item.text for item in results)
 
 
-def test_accounting_label_normalization_ignores_case_accents_and_spacing() -> None:
+def test_uppercase_token_normalization_preserves_original_offsets() -> None:
     import app.services.entity_detection as detection
 
-    assert detection._is_accounting_label(" SOLDE ") is True
-    assert detection._is_accounting_label("Crédit") is True
-    assert detection._is_accounting_label("REPORT À NOUVEAU") is True
-    assert detection._is_accounting_label("Report   A") is True
-    assert detection._is_accounting_label("Bastiaan") is False
-    assert detection._is_accounting_label("YouTrust SAS") is False
+    original = "FACTURE CLIENT YOUTRUST SAS"
+    normalized, offsets = detection._titlecase_uppercase_tokens(original)
+    assert normalized == "Facture Client Youtrust Sas"
+    start = normalized.index("Youtrust")
+    end = start + len("Youtrust")
+    original_start = offsets[start]
+    original_end = offsets[end - 1] + 1
+    assert original[original_start:original_end] == "YOUTRUST"
