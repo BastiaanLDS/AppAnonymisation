@@ -23,7 +23,9 @@ from app.schemas.pseudonymization import (
     PseudonymizationPreparationResponse,
     PseudonymizedEntity,
 )
-from app.services.document_anonymization import render_anonymized_text\nfrom app.services.document_csv_anonymization import render_anonymized_csv\nfrom app.services.object_storage import download_original
+from app.services.document_anonymization import render_anonymized_text
+from app.services.document_csv_anonymization import render_anonymized_csv
+from app.services.object_storage import download_original
 from app.services.object_storage import download_artifact, upload_artifact
 from app.services.pseudonymization import prepare_document_pseudonyms
 
