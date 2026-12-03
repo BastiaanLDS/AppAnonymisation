@@ -1,5 +1,4 @@
 import re
-import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -51,12 +50,77 @@ def _load_french_ner():
         return None
 
 
+def _tabular_header_ranges(text: str) -> list[tuple[int, int]]:
+    """Locate table headers from tabular layout, without an accounting-word blacklist."""
+    lines = text.splitlines(keepends=True)
+    ranges: list[tuple[int, int]] = []
+    offset = 0
+    previous_nonempty: str | None = None
+    for index, line in enumerate(lines):
+        raw = line.rstrip("\r\n")
+        stripped = raw.strip()
+        if stripped.startswith("[Feuille :") and stripped.endswith("]"):
+            ranges.append((offset, offset + len(raw)))
+            previous_nonempty = raw
+            offset += len(line)
+            continue
+        if not stripped:
+            offset += len(line)
+            continue
+        cells = raw.split("\t")
+        nonempty = [cell.strip() for cell in cells if cell.strip()]
+        next_raw = lines[index + 1].rstrip("\r\n") if index + 1 < len(lines) else ""
+        next_cells = next_raw.split("\t")
+        enough_cells = len(cells) >= 3 and len(nonempty) >= 3
+        mostly_filled = bool(cells) and len(nonempty) / len(cells) >= 0.60
+        distinct_labels = bool(nonempty) and len({cell.casefold() for cell in nonempty}) / len(nonempty) >= 0.80
+        mostly_text = bool(nonempty) and sum(
+            bool(re.search(r"[A-Za-zÀ-ÖØ-öø-ÿ]", cell)) for cell in nonempty
+        ) / len(nonempty) >= 0.70
+        next_row_matches = len(next_cells) == len(cells) and len(next_cells) >= 3
+        previous_width = len(previous_nonempty.split("\t")) if previous_nonempty else 0
+        starts_table = previous_nonempty is None or previous_nonempty.lstrip().startswith("[Feuille :") or previous_width != len(cells)
+        if enough_cells and mostly_filled and distinct_labels and mostly_text and next_row_matches and starts_table:
+            ranges.append((offset, offset + len(raw)))
+        previous_nonempty = raw
+        offset += len(line)
+    return ranges
+
+
+def _overlaps_ranges(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
+    return any(start < range_end and range_start < end for range_start, range_end in ranges)
+
+
+def _titlecase_uppercase_tokens(text: str) -> tuple[str, list[int]]:
+    """Create an NER-friendly view of all-caps tokens and map offsets back."""
+    output: list[str] = []
+    source_offsets: list[int] = []
+    cursor = 0
+    for match in re.finditer(r"\S+", text):
+        output.append(text[cursor:match.start()])
+        source_offsets.extend(range(cursor, match.start()))
+        token = match.group()
+        letters = [char for char in token if char.isalpha()]
+        converted = token[:1].upper() + token[1:].lower() if letters and all(
+            char == char.upper() for char in letters
+        ) else token
+        output.append(converted)
+        source_offsets.extend(
+            min(match.start() + index, match.end() - 1)
+            for index in range(len(converted))
+        )
+        cursor = match.end()
+    output.append(text[cursor:])
+    source_offsets.extend(range(cursor, len(text)))
+    return "".join(output), source_offsets
+
+
 def _detect_with_french_ner(text: str) -> list[Detection]:
+    """Run French NER while excluding table headers and normalizing all-caps names."""
     nlp = _load_french_ner()
     if nlp is None:
         return []
 
-    # fr_core_news_sm uses PER/ORG/LOC labels (not PERSON/GPE).
     label_mapping = {
         "PER": ("PERSON", 0.82),
         "PERSON": ("PERSON", 0.82),
@@ -65,8 +129,7 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
         "GPE": ("LOCATION", 0.74),
         "FAC": ("LOCATION", 0.74),
     }
-    doc = nlp(text)
-    detections = []
+    header_ranges = _tabular_header_ranges(text)
     non_entity_labels = {
         "siren", "siret", "tva", "iban", "euid", "rcs",
         "nom", "prenom", "prénom", "adresse", "personnes", "entreprises",
@@ -74,83 +137,61 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
         "document", "référence", "reference", "sas", "sarl", "conditions",
         "raison", "coordonnées", "coordonnees", "eur", "eur ht", "ht",
         "pas", "faux siret", "numéro", "numero", "monsieur", "madame",
-        "rcs de nanterre", "rcs de paris", "rcs de lyon", "fictive",
+        "rcs de nanterre", "rcs de paris", "rcs de lyon",
     }
-    company_prefix = re.compile(
-        r"(?i)^(?:société|societe|entreprise|groupe|établissement|etablissement)\s+"
-    )
+    company_prefix = re.compile(r"(?i)^(?:société|societe|entreprise|groupe|établissement|etablissement)\s+")
     person_prefix = re.compile(r"(?i)^(?:m\.?|mme\.?|mr\.?|monsieur|madame)\s+")
-    for entity in doc.ents:
-        # Remove titles and company labels that a model can include in its span.
-        raw_text = entity.text.splitlines()[0].strip()
-        leading = len(entity.text) - len(entity.text.lstrip())
-        entity_type, confidence = label_mapping.get(entity.label_, (None, 0.0))
-        company_match = company_prefix.match(raw_text)
-        person_match = person_prefix.match(raw_text)
-        if company_match:
-            raw_text = raw_text[company_match.end():].strip(" «»\\\"")
-            leading += company_match.end()
-            entity_type = "COMPANY_NAME"
-        elif person_match:
-            raw_text = raw_text[person_match.end():].strip()
-            leading += person_match.end()
-        normalized_text = " ".join(raw_text.casefold().split()).strip(" :;,.")
-        if (
-            _is_accounting_label(raw_text)
-            or
-            entity_type is None
-            or not normalized_text
-            or normalized_text in non_entity_labels
-        ):
-            continue
-        # A location by itself is not part of the direct-identifier scope.
-        if entity_type == "LOCATION":
-            continue
-        detections.append(
-            Detection(
+
+    def collect(doc, offset_map: list[int] | None = None, uppercase_only: bool = False) -> list[Detection]:
+        output: list[Detection] = []
+        for entity in doc.ents:
+            start, end = entity.start_char, entity.end_char
+            if offset_map is not None:
+                if start >= len(offset_map) or end <= 0:
+                    continue
+                start = offset_map[start]
+                end = offset_map[end - 1] + 1
+            if start < 0 or end > len(text) or start >= end:
+                continue
+            original = text[start:end]
+            letters = [char for char in original if char.isalpha()]
+            if uppercase_only and (not letters or not all(char == char.upper() for char in letters)):
+                continue
+            if _overlaps_ranges(start, end, header_ranges):
+                continue
+            raw_text = original.splitlines()[0].strip()
+            entity_type, confidence = label_mapping.get(entity.label_, (None, 0.0))
+            company_match = company_prefix.match(raw_text)
+            person_match = person_prefix.match(raw_text)
+            leading = len(original) - len(original.lstrip())
+            if company_match:
+                raw_text = raw_text[company_match.end():].strip(" «»\"")
+                leading += company_match.end()
+                entity_type = "COMPANY_NAME"
+            elif person_match:
+                raw_text = raw_text[person_match.end():].strip()
+                leading += person_match.end()
+            normalized_text = " ".join(raw_text.casefold().split()).strip(" :;,.")
+            if entity_type is None or not normalized_text or normalized_text in non_entity_labels:
+                continue
+            if entity_type == "LOCATION":
+                continue
+            actual_start = start + leading
+            output.append(Detection(
                 entity_type=entity_type,
-                start=entity.start_char + leading,
-                end=entity.start_char + leading + len(raw_text),
+                start=actual_start,
+                end=actual_start + len(raw_text),
                 text=raw_text,
                 confidence=confidence,
-                recognizer=f"spacy_fr_core_news_sm_{entity.label_.lower()}",
-            )
-        )
+                recognizer=f"spacy_fr_core_news_sm_{entity.label_.lower()}" + ("_case_normalized" if uppercase_only else ""),
+            ))
+        return output
+
+    detections = collect(nlp(text))
+    normalized_text, offset_map = _titlecase_uppercase_tokens(text)
+    if normalized_text != text:
+        detections.extend(collect(nlp(normalized_text), offset_map, uppercase_only=True))
     return detections
-
-
-ACCOUNTING_NON_ENTITIES = {
-    "solde", "solde initial", "solde final", "nouveau solde", "ancien solde",
-    "credit", "debit", "report a", "report a nouveau", "report nouveau",
-    "a nouveau", "libelle", "compte", "comptes", "numero de compte",
-    "journal", "journal code", "journal libelle", "ecriture", "ecritures",
-    "ecriture numero", "date", "date piece", "piece", "piece ref",
-    "reference", "montant", "montants", "devise", "debit cumule",
-    "credit cumule", "total", "totaux", "sous total", "balance",
-    "balance generale", "bilan", "lettrage", "date lettrage",
-    "echeance", "ouverture", "cloture", "mouvement", "mouvements",
-    "auxiliaire", "compte auxiliaire", "compte general", "intitule",
-    "libelle compte", "libelle ecriture", "code journal", "code devise",
-    "quantite", "taux", "piece justificative", "valid date",
-    "nom", "prenom", "nom prenom", "tiers", "client", "fournisseur",
-    "designation", "solde debit", "solde credit", "solde debiteur",
-    "solde crediteur", "debit exercice", "credit exercice", "code",
-    "numero", "numero piece", "numero ecriture", "date exercice",
-    "journalcode", "journallib", "ecriturenum", "ecrituredate", "comptenum",
-    "comptelib", "compauxnum", "compauxlib", "pieceref", "piecedate",
-    "ecriturelib", "ecriturelet", "datelet", "validdate", "montantdevise", "idevise",
-}
-
-
-def _normalize_accounting_label(value: str) -> str:
-    folded = unicodedata.normalize("NFKD", value.casefold())
-    without_marks = "".join(char for char in folded if not unicodedata.combining(char))
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", without_marks).split())
-
-
-def _is_accounting_label(value: str) -> bool:
-    normalized = _normalize_accounting_label(value)
-    return normalized in ACCOUNTING_NON_ENTITIES
 
 
 def _digits(value: str) -> str:
@@ -328,8 +369,6 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                         "report", "solde", "credit", "debit", "libelle",
                     }:
                         continue
-                    if _is_accounting_label(candidate):
-                        continue
                     if recognizer == "fec_person_single_context_regex" and candidate.casefold() in {
                         "social", "mensuelle", "mensuel", "principal", "principale",
                         "courant", "courante", "comptable", "comptes", "charges",
@@ -397,8 +436,6 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             # Reject generic headings, legal labels and one-letter fragments
             # accidentally captured after a company-context cue.
             normalized_candidate = " ".join(candidate.casefold().split()).strip(" :;,.-")
-            if _is_accounting_label(candidate):
-                continue
             if recognizer == "company_context_regex" and (
                 len(normalized_candidate) < 3
                 or normalized_candidate in {
@@ -433,12 +470,12 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
     if is_fec:
         found.extend(
             item for item in _detect_fec_contextual_names(text)
-            if item.confidence >= confidence_threshold and not _is_accounting_label(item.text)
+            if item.confidence >= confidence_threshold
         )
     else:
         found.extend(
             item for item in _detect_with_french_ner(text)
-            if item.confidence >= confidence_threshold and not _is_accounting_label(item.text)
+            if item.confidence >= confidence_threshold
         )
 
     # Prefer the most specific/longest detection when patterns overlap.
