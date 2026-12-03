@@ -193,6 +193,9 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"(?i)\b(?:EURL|SARL|SASU?|SA|SNC|SCI|SCOP|SELARL|SELAS)\s+"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"
     )
+    institution_prefix = re.compile(
+        r"(?i)\b((?:CHU|URSSAF)\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]*){0,3})"
+    )
     offset = 0
     lines = text.splitlines(keepends=True)
     header_skipped = False
@@ -230,6 +233,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
             for pattern, entity_type, recognizer, confidence in (
                 (person_context, "PERSON", "fec_person_context_regex", 0.90),
                 (company_prefix, "COMPANY_NAME", "fec_company_legal_form_regex", 0.93),
+                (institution_prefix, "COMPANY_NAME", "fec_institution_context_regex", 0.93),
             ):
                 for match in pattern.finditer(value):
                     start, end = match.span(1)
