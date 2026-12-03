@@ -45,6 +45,7 @@ class ArtifactKind(StrEnum):
     PREVIEW = "preview"
     ANONYMIZED_PDF = "anonymized_pdf"
     ANONYMIZED_DOCX = "anonymized_docx"
+    ANONYMIZED_TEXT = "anonymized_text"
 
 
 class EntitySource(StrEnum):
