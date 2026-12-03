@@ -512,3 +512,98 @@ def test_xlsx_balance_handles_multiple_sections_with_different_header_layouts(mo
         for item in results
     )
     assert all(extracted[item.start:item.end] == item.text for item in results)
+
+
+def test_xlsx_without_headers_preserves_first_data_row_entities(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Tiers sans en-tête"
+    sheet.append(["T-001", "JEAN DUPONT", "NOVALIS CONSEIL"])
+    sheet.append(["T-002", "MARIE LENOIR", "ATELIER ORION"])
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    extracted = extract_document_text("tiers_sans_entetes.xlsx", buffer.getvalue())
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (
+                ("JEAN DUPONT", "PER"),
+                ("NOVALIS CONSEIL", "ORG"),
+                ("MARIE LENOIR", "PER"),
+                ("ATELIER ORION", "ORG"),
+            ):
+                start = value.casefold().find(phrase.casefold())
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=value[start:start + len(phrase)],
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(extracted)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("PERSON", "JEAN DUPONT") in values
+    assert ("COMPANY_NAME", "NOVALIS CONSEIL") in values
+    assert ("PERSON", "MARIE LENOIR") in values
+    assert ("COMPANY_NAME", "ATELIER ORION") in values
+    assert all(extracted[item.start:item.end] == item.text for item in results)
+
+
+def test_xlsx_with_merged_section_title_preserves_entities_and_offsets(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Répertoire"
+    sheet.merge_cells("A1:C1")
+    sheet["A1"] = "RÉPERTOIRE DES TIERS"
+    sheet.append(["Identifiant", "Contact", "Société"])
+    sheet.append(["T-001", "CLAIRE MOREAU", "DELTA CONSEIL"])
+    sheet.append(["T-002", "PAUL DURAND", "ORION SERVICES"])
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    extracted = extract_document_text("repertoire_tiers.xlsx", buffer.getvalue())
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (
+                ("CLAIRE MOREAU", "PER"),
+                ("DELTA CONSEIL", "ORG"),
+                ("PAUL DURAND", "PER"),
+                ("ORION SERVICES", "ORG"),
+            ):
+                start = value.casefold().find(phrase.casefold())
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=value[start:start + len(phrase)],
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(extracted)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert "[Feuille : Répertoire]" in extracted
+    assert "RÉPERTOIRE DES TIERS" in extracted
+    assert ("PERSON", "CLAIRE MOREAU") in values
+    assert ("COMPANY_NAME", "DELTA CONSEIL") in values
+    assert ("PERSON", "PAUL DURAND") in values
+    assert ("COMPANY_NAME", "ORION SERVICES") in values
+    assert all(extracted[item.start:item.end] == item.text for item in results)
