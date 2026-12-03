@@ -97,7 +97,7 @@ def allocate_pseudonym(
     normalized_type = entity_type.strip().upper()
     if not normalized_type:
         raise ValueError("An entity type is required")
-    normalized_value = normalize_source_value(source_value)
+    normalized_value = canonicalize_identity(normalized_type, source_value)
     secret = get_settings().jwt_secret
     digest = _source_digest(normalized_type, normalized_value, secret)
 
