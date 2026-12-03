@@ -171,7 +171,62 @@ def _valid_candidate(entity_type: str, value: str) -> bool:
     return True
 
 
+def _is_fec_text(text: str) -> bool:
+    """Identify a tab-separated French FEC from its mandatory column header."""
+    first_line = next((line for line in text.splitlines() if line.strip()), "")
+    columns = {value.strip().casefold() for value in first_line.split("\t")}
+    required = {"journalcode", "ecriturenum", "ecrituredate", "comptenum", "ecriturelib", "debit", "credit"}
+    return required.issubset(columns)
+
+
+def _detect_fec_contextual_names(text: str) -> list[Detection]:
+    """Detect names in FEC labels only when an accounting label gives useful context."""
+    detections: list[Detection] = []
+    person_context = re.compile(
+        r"(?i)\b(?:capital|gérant(?:e)?|associé(?:e)?|rémunération(?:\s+gérant(?:e)?)?|paie)\s+"
+        r"(?!EURL\b|SARL\b|SASU?\b)"
+        r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){0,2})"
+    )
+    company_prefix = re.compile(
+        r"(?i)\b(?:EURL|SARL|SASU?|SA|SNC|SCI|SCOP|SELARL|SELAS)\s+"
+        r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"
+    )
+    offset = 0
+    lines = text.splitlines(keepends=True)
+    for line_index, line in enumerate(lines):
+        if line_index == 0:
+            offset += len(line)
+            continue
+        row = line.rstrip("\r\n").split("\t")
+        # FEC EcritureLib is column 10 (zero-based); CompAuxLib is column 7.
+        for column_index in (7, 10):
+            if column_index >= len(row):
+                continue
+            field_start = offset + sum(len(value) + 1 for value in row[:column_index])
+            value = row[column_index]
+            if not value:
+                continue
+            for pattern, entity_type, recognizer, confidence in (
+                (person_context, "PERSON", "fec_person_context_regex", 0.90),
+                (company_prefix, "COMPANY_NAME", "fec_company_legal_form_regex", 0.93),
+            ):
+                for match in pattern.finditer(value):
+                    start, end = match.span(1)
+                    candidate = match.group(1).strip()
+                    detections.append(Detection(
+                        entity_type=entity_type,
+                        start=field_start + start,
+                        end=field_start + end,
+                        text=candidate,
+                        confidence=confidence,
+                        recognizer=recognizer,
+                    ))
+        offset += len(line)
+    return detections
+
+
 def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detection]:
+    is_fec = _is_fec_text(text)
     found: list[Detection] = []
     for entity_type, pattern, confidence, recognizer in PATTERNS:
         for match in pattern.finditer(text):
@@ -181,6 +236,12 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             else:
                 start, end = match.span()
             candidate = text[start:end].strip().rstrip(".,;:")
+            if is_fec and recognizer == "unlabelled_full_name_heuristic":
+                continue
+            if is_fec and entity_type == "COMPANY_NAME":
+                candidate = re.sub(r"(?i)^(?:client|fournisseur|capital)\s+", "", candidate).strip()
+                if not candidate:
+                    continue
             if (
                 recognizer == "unlabelled_full_name_heuristic"
                 and candidate.split()
@@ -236,11 +297,15 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
                 recognizer=recognizer,
             ))
 
-    # Add local French NER candidates; structured identifiers remain rule-based.
-    found.extend(
-        item for item in _detect_with_french_ner(text)
-        if item.confidence >= confidence_threshold
-    )
+    # FEC column headers and accounting labels are poor NER input: use only
+    # contextual name rules for those files, while keeping structured regexes.
+    if is_fec:
+        found.extend(_detect_fec_contextual_names(text))
+    else:
+        found.extend(
+            item for item in _detect_with_french_ner(text)
+            if item.confidence >= confidence_threshold
+        )
 
     # Prefer the most specific/longest detection when patterns overlap.
     found.sort(key=lambda item: (item.start, -(item.end - item.start), -item.confidence))
