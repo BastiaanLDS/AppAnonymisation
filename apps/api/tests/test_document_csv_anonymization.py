@@ -43,7 +43,7 @@ def test_anonymizes_csv_cells_and_preserves_accounting_structure():
     assert all(len(row) == 5 for row in rows)
     assert rows[1][1] == "Facture SOCIETE_001"
     assert rows[1][2] == "SOCIETE_001"
-    assert rows[2][1] == "Paiement YouTrust"
+    assert rows[2][1] == "Paiement SOCIETE_001"
     assert rows[1][3:] == ["1200,50", "0"]
     assert rows[2][3:] == ["0", "1200,50"]
 
