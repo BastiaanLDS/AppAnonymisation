@@ -479,3 +479,29 @@ def test_fec_detects_company_names_from_compte_lib_and_compauxlib(monkeypatch) -
     assert ("COMPANY_NAME", "CHU Dijon Bourgogne") in values
     assert all(text[item.start:item.end] == item.text for item in results)
 
+
+
+def test_fec_detects_single_word_names_in_explicit_accounting_contexts(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    header = (
+        "JournalCode\\tJournalLib\\tEcritureNum\\tEcritureDate\\tCompteNum\\tCompteLib\\t"
+        "CompAuxNum\\tCompAuxLib\\tPieceRef\\tPieceDate\\tEcritureLib\\tDebit\\tCredit"
+    )
+    rows = [
+        "VT\\tVentes\\t1\\t20260115\\t445710\\tTVA collectée\\t\\t\\tFAC1\\t20260115\\tTVA facture YouTrust\\t0\\t100",
+        "OD\\tOpérations diverses\\t2\\t20260131\\t641100\\tRémunération gérant Bastiaan\\t\\t\\tPAIE1\\t20260131\\tRémunération mensuelle\\t100\\t0",
+        "OD\\tOpérations diverses\\t3\\t20260131\\t646000\\tCotisations sociales\\t\\t\\tURS1\\t20260131\\tCotisations sociales gérant\\t100\\t0",
+    ]
+    text = header + "\\n" + "\\n".join(rows) + "\\n"
+    results = detection.detect_entities(text)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("COMPANY_NAME", "YouTrust") in values
+    assert ("PERSON", "Bastiaan") in values
+    assert not any(
+        item.entity_type == "PERSON" and item.text in {"sociales", "mensuelle"}
+        for item in results
+    )
+    assert all(text[item.start:item.end] == item.text for item in results)
