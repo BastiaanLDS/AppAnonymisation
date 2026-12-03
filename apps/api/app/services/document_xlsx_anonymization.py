@@ -6,6 +6,7 @@ import io
 from dataclasses import dataclass
 
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from app.domain.enums import EntityStatus
 
@@ -32,14 +33,15 @@ def _canonical_xlsx_and_spans(content: bytes) -> tuple[str, list[XlsxCellSpan]]:
             lines = [f"[Feuille : {worksheet.title}]"]
             row_values: list[list[tuple[str, str, bool, int]]] = []
             formula_sheet = formula_workbook[worksheet.title]
-            for row in worksheet.iter_rows():
+            for row_index, row in enumerate(worksheet.iter_rows(), start=1):
                 cells: list[tuple[str, str, bool, int]] = []
-                for cell in row:
+                for column_index, cell in enumerate(row, start=1):
                     value = "" if cell.value is None else str(cell.value).strip()
                     raw_value = "" if cell.value is None else str(cell.value)
                     leading = len(raw_value) - len(raw_value.lstrip())
-                    is_formula = formula_sheet[cell.coordinate].data_type == "f"
-                    cells.append((value, cell.coordinate, is_formula, leading))
+                    coordinate = f"{get_column_letter(column_index)}{row_index}"
+                    is_formula = formula_sheet[coordinate].data_type == "f"
+                    cells.append((value, coordinate, is_formula, leading))
                 while cells and not cells[-1][0]:
                     cells.pop()
                 if any(item[0] for item in cells):
