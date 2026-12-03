@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -16,9 +17,6 @@ class PseudonymizationPreparationResponse(BaseModel):
     note: str
 
 
-from datetime import datetime
-
-
 class AnonymizedTextResponse(BaseModel):
     document_id: UUID
     status: str
@@ -26,4 +24,19 @@ class AnonymizedTextResponse(BaseModel):
     filename: str
     replaced_entity_count: int
     byte_count: int
+    version: int
     created_at: datetime
+
+
+class AnonymizedTextVersion(BaseModel):
+    version: int
+    filename: str
+    checksum_sha256: str
+    byte_count: int
+    created_at: datetime
+
+
+class AnonymizedTextVersionsResponse(BaseModel):
+    document_id: UUID
+    versions: list[AnonymizedTextVersion]
+    latest_version: int | None
