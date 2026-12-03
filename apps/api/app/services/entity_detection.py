@@ -132,6 +132,10 @@ ACCOUNTING_NON_ENTITIES = {
     "auxiliaire", "compte auxiliaire", "compte general", "intitule",
     "libelle compte", "libelle ecriture", "code journal", "code devise",
     "quantite", "taux", "piece justificative", "valid date",
+    "nom", "prenom", "nom prenom", "tiers", "client", "fournisseur",
+    "designation", "solde debit", "solde credit", "solde debiteur",
+    "solde crediteur", "debit exercice", "credit exercice", "code",
+    "numero", "numero piece", "numero ecriture", "date exercice",
 }
 
 
