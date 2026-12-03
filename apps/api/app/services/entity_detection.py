@@ -197,6 +197,11 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"(?i:\b(?:client|fournisseur|capital))\s+"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:de|du|des|la|le|les|et)\s+[A-ZÀ-ÖØ-Þ]?[A-Za-zÀ-ÖØ-öø-ÿ'-]+|\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*){0,5})"
     )
+    company_suffix = re.compile(
+        r"(?i:\b(?:client|fournisseur)\s+)"
+        r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*){0,4}\s+"
+        r"(?:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\b)"
+    )
     cabinet_context = re.compile(
         r"(?i)\b(Cabinet\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:&|et)\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]+)?)"
     )
