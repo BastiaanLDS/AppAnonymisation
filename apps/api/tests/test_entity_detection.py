@@ -592,3 +592,34 @@ def test_uppercase_token_normalization_preserves_original_offsets() -> None:
     original_start = offsets[start]
     original_end = offsets[end - 1] + 1
     assert original[original_start:original_end] == "YOUTRUST"
+
+
+
+def test_generic_ner_recognizes_uppercase_person_and_company_with_original_offsets(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    text = "CONTACT : JEAN DUPONT FOURNISSEUR YOUTRUST SAS"
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (("Jean Dupont", "PER"), ("Youtrust Sas", "ORG")):
+                start = value.find(phrase)
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=phrase,
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(text)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("PERSON", "JEAN DUPONT") in values
+    assert ("COMPANY_NAME", "YOUTRUST SAS") in values
+    assert all(text[item.start:item.end] == item.text for item in results)
