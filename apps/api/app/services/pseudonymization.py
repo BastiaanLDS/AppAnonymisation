@@ -113,3 +113,54 @@ def allocate_pseudonym(
     )
     db.flush()
     return pseudonym
+
+
+
+def prepare_document_pseudonyms(db: Session, project_id: UUID, document_id: UUID) -> list[tuple[UUID, str]]:
+    """Assign pseudonyms to accepted/edited entities in one project document.
+
+    Suggested and rejected entities are deliberately excluded. The caller
+    controls the transaction; assignments are stored on Entity.replacement.
+    """
+    from app.domain.enums import AnonymizationStrategy, EntityStatus
+    from app.models.document import Document
+    from app.models.entity import Entity
+
+    document = db.scalar(
+        select(Document)
+        .where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if document is None:
+        raise ValueError("Document not found")
+
+    entities = list(
+        db.scalars(
+            select(Entity)
+            .where(
+                Entity.document_id == document_id,
+                Entity.status.in_([EntityStatus.ACCEPTED, EntityStatus.EDITED]),
+            )
+            .order_by(Entity.char_start, Entity.id)
+            .with_for_update()
+        ).all()
+    )
+
+    assignments: list[tuple[UUID, str]] = []
+    for entity in entities:
+        source_value = entity.normalized_value or entity.surface_text
+        pseudonym = allocate_pseudonym(
+            db,
+            project_id,
+            entity.entity_type,
+            source_value,
+        )
+        entity.strategy = AnonymizationStrategy.PSEUDONYMIZE
+        entity.replacement = pseudonym
+        assignments.append((entity.id, pseudonym))
+    db.flush()
+    return assignments
