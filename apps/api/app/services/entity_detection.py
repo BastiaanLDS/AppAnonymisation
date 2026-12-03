@@ -208,13 +208,13 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"(?i:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS))\b"
     )
     person_single_context = re.compile(
-        r"(?i:\\b(?:gérant(?:e)?|associé(?:e)?)\\s+)"
-        r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30})\\b"
+        r"(?i:\b(?:gérant(?:e)?|associé(?:e)?)\s+)"
+        r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30})\b"
     )
     company_invoice_context = re.compile(
-        r"(?i:\\b(?:facture|facturation|paiement)\\s+(?:de\\s+)?)"
+        r"(?i:\b(?:facture|facturation|paiement)\s+(?:de\s+)?)"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
-        r"(?:\\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4})"
+        r"(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4})"
     )
     cabinet_context = re.compile(
         r"(?i)\b(Cabinet\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:&|et)\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]+)?)"
