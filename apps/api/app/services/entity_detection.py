@@ -101,9 +101,18 @@ def _titlecase_uppercase_tokens(text: str) -> tuple[str, list[int]]:
         source_offsets.extend(range(cursor, match.start()))
         token = match.group()
         letters = [char for char in token if char.isalpha()]
-        converted = token[:1].upper() + token[1:].lower() if letters and all(
-            char == char.upper() for char in letters
-        ) else token
+        if letters and all(char == char.upper() for char in letters):
+            converted_chars = []
+            seen_letter = False
+            for char in token:
+                if char.isalpha():
+                    converted_chars.append(char.upper() if not seen_letter else char.lower())
+                    seen_letter = True
+                else:
+                    converted_chars.append(char)
+            converted = "".join(converted_chars)
+        else:
+            converted = token
         output.append(converted)
         source_offsets.extend(
             min(match.start() + index, match.end() - 1)
