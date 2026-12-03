@@ -55,7 +55,7 @@ def _canonical_text_and_spans(rows: list[list[str]]) -> tuple[str, list[list[Csv
                     leading_whitespace=leading,
                 )
             )
-        line = "\\t".join(cells)
+        line = "\\t".join(cells).rstrip()
         lines.append(line)
         all_spans.append(spans)
         offset += len(line) + 1
