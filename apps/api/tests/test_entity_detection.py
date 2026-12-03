@@ -372,3 +372,42 @@ def test_french_ner_does_not_emit_locations_as_direct_identifiers(monkeypatch) -
 
     monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
     assert detection._detect_with_french_ner(text) == []
+
+
+
+def test_fec_detection_ignores_headers_and_accounting_labels_but_keeps_contextual_names(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    header = (
+        "JournalCode\tJournalLib\tEcritureNum\tEcritureDate\tCompteNum\tCompteLib\t"
+        "CompAuxNum\tCompAuxLib\tPieceRef\tPieceDate\tEcritureLib\tDebit\tCredit\t"
+        "EcritureLet\tDateLet\tValidDate\tMontantdevise\tIdevise"
+    )
+    rows = [
+        "BQ\tBanque\t1\t20261201\t512000\tBanque\t\tBNP Paribas Compte Pro FR76XXXX1234\t"
+        "BQ20260001\t20261201\tApport capital Bastien Martin\t100\t0\t\t\t20261201\t\t",
+        "OD\tOpérations diverses\t2\t20261201\t101000\tCapital\t\tEURL Martin Conseil\t"
+        "OD20260002\t20261201\tCapital EURL Martin Conseil\t0\t100\t\t\t20261201\t\t",
+        "OD\tOpérations diverses\t3\t20261201\t622000\tHonoraires\t\tCabinet Durand & Associés\t"
+        "OD20260003\t20261201\tHonoraires Operations Diverses\t100\t0\t\t\t20261201\t\t",
+        "OD\tOpérations diverses\t4\t20261201\t455000\tAssocié\t\tBastiaan Martin\t"
+        "OD20260004\t20261201\tCompte courant associé Bastiaan Martin\t0\t100\t\t\t20261201\t\t",
+    ]
+    text = header + "\n" + "\n".join(rows) + "\n"
+
+    results = detection.detect_entities(text)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("PERSON", "Bastien Martin") in values
+    assert ("PERSON", "Bastiaan Martin") in values
+    assert ("COMPANY_NAME", "EURL Martin Conseil") in values
+    assert not any(
+        item.text in {
+            "JournalLib", "EcritureNum", "EcritureDate", "CompteLib",
+            "CompAuxLib", "PieceDate", "EcritureLib", "Operations Diverses",
+            "Honoraires", "BQ", "Banque",
+        }
+        for item in results
+    )
+    assert all(text[item.start:item.end] == item.text for item in results)
