@@ -204,3 +204,61 @@ def test_xlsx_balance_handles_varied_headers_and_internal_blank_columns(monkeypa
     )
     assert all(extracted[item.start:item.end] == item.text for item in results)
 
+
+def test_xlsx_balance_ignores_headers_in_multiple_tables_on_same_sheet(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Synthèse"
+    sheet.append(["CODE", "LIBELLÉ", "SOLDE"])
+    sheet.append(["401000", "FOURNITURES", 1250.00])
+    sheet.append(["Détail des contacts"])
+    sheet.append(["RÉFÉRENCE", "NOM DU CONTACT", "SOCIÉTÉ"])
+    sheet.append(["C-10", "MARIE LENOIR", "ATLAS NUMÉRIQUE"])
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    extracted = extract_document_text("balance_multi_tableaux.xlsx", buffer.getvalue())
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (
+                ("CODE", "ORG"),
+                ("LIBELLÉ", "ORG"),
+                ("SOLDE", "ORG"),
+                ("FOURNITURES", "ORG"),
+                ("RÉFÉRENCE", "ORG"),
+                ("NOM DU CONTACT", "ORG"),
+                ("SOCIÉTÉ", "ORG"),
+                ("MARIE LENOIR", "PER"),
+                ("ATLAS NUMÉRIQUE", "ORG"),
+            ):
+                start = value.casefold().find(phrase.casefold())
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=value[start:start + len(phrase)],
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(extracted)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("PERSON", "MARIE LENOIR") in values
+    assert ("COMPANY_NAME", "ATLAS NUMÉRIQUE") in values
+    assert not any(
+        item.text in {
+            "CODE", "LIBELLÉ", "SOLDE", "RÉFÉRENCE",
+            "NOM DU CONTACT", "SOCIÉTÉ",
+        }
+        for item in results
+    )
+    assert all(extracted[item.start:item.end] == item.text for item in results)
+
