@@ -228,6 +228,51 @@ def list_anonymized_text_versions(
     )
 
 
+@router.get("/{document_id}/anonymized-text/versions/{version}")
+def download_anonymized_text_version(
+    project_id: UUID,
+    document_id: UUID,
+    version: int,
+    membership: Annotated[ProjectMember, Depends(require_project_role("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    if version < 1:
+        raise HTTPException(status_code=422, detail="Version must be greater than zero")
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    artifact = db.scalar(
+        select(DocumentArtifact)
+        .where(
+            DocumentArtifact.document_id == document_id,
+            DocumentArtifact.kind == ArtifactKind.ANONYMIZED_TEXT,
+        )
+        .order_by(DocumentArtifact.created_at.asc(), DocumentArtifact.id.asc())
+        .offset(version - 1)
+        .limit(1)
+    )
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Anonymized text version not found")
+    try:
+        content = download_artifact(artifact.storage_key)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Unable to download anonymized text version") from None
+
+    filename = f"{PurePath(document.original_filename).stem}.anonymized.v{version}.txt"
+    return Response(
+        content=content,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/{document_id}/anonymized-text")
 def download_anonymized_text_document(
     project_id: UUID,
