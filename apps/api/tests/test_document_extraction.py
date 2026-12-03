@@ -105,6 +105,8 @@ def test_xlsx_balance_extracts_headers_and_preserves_uppercase_entities_without_
                 ("SOLDE", "ORG"),
                 ("CRÉDIT", "ORG"),
                 ("REPORT A", "ORG"),
+                ("FOURNITURES DE BUREAU", "ORG"),
+                ("PRESTATION DE CONSEIL", "ORG"),
                 ("JEAN DUPONT", "PER"),
                 ("YOUTRUST", "ORG"),
                 ("ÉLODIE MARTIN", "PER"),
@@ -130,7 +132,10 @@ def test_xlsx_balance_extracts_headers_and_preserves_uppercase_entities_without_
     assert ("PERSON", "ÉLODIE MARTIN") in values
     assert ("COMPANY_NAME", "GROUPE SANTÉ BOURGOGNE") in values
     assert not any(
-        item.text in {"SOLDE", "CRÉDIT", "REPORT A"}
+        item.text in {
+            "SOLDE", "CRÉDIT", "REPORT A",
+            "FOURNITURES DE BUREAU", "PRESTATION DE CONSEIL",
+        }
         for item in results
     )
     assert all(extracted[item.start:item.end] == item.text for item in results)
