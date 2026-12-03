@@ -4,7 +4,7 @@ from pathlib import PurePath
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -116,6 +116,8 @@ def anonymize_project_text_document(
                 )
             ).all()
         )
+        if not entities:
+            raise ValueError("No accepted or edited entities are available for anonymization")
         anonymized_text = render_anonymized_text(source_text, entities)
         output_bytes = anonymized_text.encode("utf-8")
     except ValueError as exc:
@@ -172,4 +174,41 @@ def anonymize_project_text_document(
         replaced_entity_count=len(assignments),
         byte_count=len(output_bytes),
         created_at=now,
+    )
+
+
+
+@router.get("/{document_id}/anonymized-text")
+def download_anonymized_text_document(
+    project_id: UUID,
+    document_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    artifact = db.scalar(
+        select(DocumentArtifact).where(
+            DocumentArtifact.document_id == document_id,
+            DocumentArtifact.kind == ArtifactKind.ANONYMIZED_TEXT,
+        )
+    )
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Anonymized text artifact not found")
+    try:
+        content = download_artifact(artifact.storage_key)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Unable to download anonymized text") from None
+    filename = PurePath(document.original_filename).stem + ".anonymized.txt"
+    return Response(
+        content=content,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
