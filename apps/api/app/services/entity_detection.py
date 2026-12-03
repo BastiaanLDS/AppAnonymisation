@@ -312,6 +312,8 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                 for match in pattern.finditer(value):
                     start, end = match.span(1)
                     candidate = match.group(1).strip()
+                    if candidate.split() and candidate.split()[0].casefold() in {"client", "fournisseur"}:
+                        continue
                     if _is_accounting_label(candidate):
                         continue
                     if recognizer == "fec_person_single_context_regex" and candidate.casefold() in {
