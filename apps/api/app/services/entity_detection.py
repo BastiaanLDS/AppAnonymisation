@@ -241,6 +241,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                 (person_context, "PERSON", "fec_person_context_regex", 0.90),
                 (company_prefix, "COMPANY_NAME", "fec_company_legal_form_regex", 0.93),
                 (company_context, "COMPANY_NAME", "fec_company_context_regex", 0.90),
+                (company_suffix, "COMPANY_NAME", "fec_company_legal_suffix_regex", 0.93),
                 (cabinet_context, "COMPANY_NAME", "fec_cabinet_context_regex", 0.90),
                 (institution_prefix, "COMPANY_NAME", "fec_institution_context_regex", 0.93),
             ):
