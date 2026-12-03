@@ -428,3 +428,30 @@ def test_detects_explicitly_masked_partial_iban(monkeypatch) -> None:
     assert len(matches) == 1
     assert matches[0].text == "FR76XXXX1234"
     assert matches[0].recognizer == "iban_masked_regex"
+
+
+
+def test_fec_context_detection_rejects_single_word_people_and_detects_company_suffix(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    header = (
+        "JournalCode\\tJournalLib\\tEcritureNum\\tEcritureDate\\tCompteNum\\tCompteLib\\t"
+        "CompAuxNum\\tCompAuxLib\\tPieceRef\\tPieceDate\\tEcritureLib\\tDebit\\tCredit"
+    )
+    rows = [
+        "OD\\tOpérations diverses\\t1\\t20261201\\t622000\\tPrestations\\t\\t\\t"
+        "OD1\\t20261201\\tFacture client Groupe Santé Bourgogne\\t100\\t0",
+        "OD\\tOpérations diverses\\t2\\t20261201\\t622000\\tPrestations\\t\\t\\t"
+        "OD2\\t20261201\\tFacture client YouTrust SAS\\t100\\t0",
+        "OD\\tOpérations diverses\\t3\\t20261201\\t622000\\tPrestations\\t\\t\\t"
+        "OD3\\t20261201\\tRémunération mensuelle\\t100\\t0",
+    ]
+    text = header + "\\n" + "\\n".join(rows) + "\\n"
+    results = detection.detect_entities(text)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("COMPANY_NAME", "Groupe Santé Bourgogne") in values
+    assert ("COMPANY_NAME", "YouTrust SAS") in values
+    assert not any(item.entity_type == "PERSON" for item in results)
+    assert all(text[item.start:item.end] == item.text for item in results)
