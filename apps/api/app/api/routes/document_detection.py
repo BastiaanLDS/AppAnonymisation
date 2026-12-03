@@ -63,7 +63,7 @@ def detect_project_document_entities(
     detections = detect_entities(extracted_text, threshold)
 
     input_hash = hashlib.sha256(
-        f"{text_artifact.checksum_sha256}:hybrid-fr-detector-v5".encode("utf-8")
+        f"{text_artifact.checksum_sha256}:hybrid-fr-detector-v6".encode("utf-8")
     ).hexdigest()
     now = datetime.now(timezone.utc)
     job = db.scalar(
