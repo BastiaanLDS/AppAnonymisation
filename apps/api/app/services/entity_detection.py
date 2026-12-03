@@ -190,8 +190,15 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){0,2})"
     )
     company_prefix = re.compile(
-        r"(?i)\b(?:EURL|SARL|SASU?|SA|SNC|SCI|SCOP|SELARL|SELAS)\s+"
-        r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"
+        r"(?i)\b((?:EURL|SARL|SASU?|SA|SNC|SCI|SCOP|SELARL|SELAS)\s+"
+        r"[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"
+    )
+    company_context = re.compile(
+        r"(?i)\b(?:client|fournisseur|capital)\s+"
+        r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:de|du|des|la|le|les|et)\s+[A-ZÀ-ÖØ-Þ]?[A-Za-zÀ-ÖØ-öø-ÿ'-]+|\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*){0,5})"
+    )
+    cabinet_context = re.compile(
+        r"(?i)\b(Cabinet\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:&|et)\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]+)?)"
     )
     institution_prefix = re.compile(
         r"(?i)\b((?:CHU|URSSAF)\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]*){0,3})"
@@ -233,6 +240,8 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
             for pattern, entity_type, recognizer, confidence in (
                 (person_context, "PERSON", "fec_person_context_regex", 0.90),
                 (company_prefix, "COMPANY_NAME", "fec_company_legal_form_regex", 0.93),
+                (company_context, "COMPANY_NAME", "fec_company_context_regex", 0.90),
+                (cabinet_context, "COMPANY_NAME", "fec_cabinet_context_regex", 0.90),
                 (institution_prefix, "COMPANY_NAME", "fec_institution_context_regex", 0.93),
             ):
                 for match in pattern.finditer(value):
@@ -254,6 +263,8 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
     is_fec = _is_fec_text(text)
     found: list[Detection] = []
     for entity_type, pattern, confidence, recognizer in PATTERNS:
+        if is_fec and entity_type == "COMPANY_NAME":
+            continue
         for match in pattern.finditer(text):
             # Capture only the identifier/name when a contextual prefix is used.
             if match.lastindex and (entity_type in {"PERSON", "EUID"} or recognizer in {"company_context_regex", "company_role_context_regex"}):
