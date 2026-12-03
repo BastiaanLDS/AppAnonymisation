@@ -25,9 +25,9 @@ def make_entity(source: str, extracted: str, replacement: str, status=EntityStat
 
 def test_anonymizes_csv_cells_and_preserves_accounting_structure():
     original = (
-        "JournalCode;EcritureLib;CompAuxLib;Debit;Credit\\r\\n"
-        "AC;Facture YouTrust;YouTrust SAS;1200,50;0\\r\\n"
-        "AC;Paiement YouTrust;YouTrust SAS;0;1200,50\\r\\n"
+        "JournalCode;EcritureLib;CompAuxLib;Debit;Credit\r\n"
+        "AC;Facture YouTrust;YouTrust SAS;1200,50;0\r\n"
+        "AC;Paiement YouTrust;YouTrust SAS;0;1200,50\r\n"
     ).encode("utf-8")
     extracted = extract_document_text("fec.csv", original)
     entities = [
@@ -49,7 +49,7 @@ def test_anonymizes_csv_cells_and_preserves_accounting_structure():
 
 
 def test_keeps_suggested_csv_entities_unchanged():
-    original = b"Nom;Montant\\nJean Dupont;100\\n"
+    original = b"Nom;Montant\nJean Dupont;100\n"
     extracted = extract_document_text("data.csv", original)
     entity = make_entity(
         "Jean Dupont", extracted, "PERSONNE_001", EntityStatus.SUGGESTED
@@ -62,19 +62,19 @@ def test_keeps_suggested_csv_entities_unchanged():
 
 
 def test_preserves_utf8_bom_and_semicolon_delimiter():
-    original = b"\\xef\\xbb\\xbfNom;Montant\\r\\nJean Dupont;100\\r\\n"
+    original = b"\xef\xbb\xbfNom;Montant\r\nJean Dupont;100\r\n"
     extracted = extract_document_text("data.csv", original)
     entity = make_entity("Jean Dupont", extracted, "PERSONNE_001")
 
     output, _ = render_anonymized_csv(original, extracted, [entity])
 
-    assert output.startswith(b"\\xef\\xbb\\xbf")
+    assert output.startswith(b"\xef\xbb\xbf")
     assert b"Nom;Montant" in output
     assert b"PERSONNE_001;100" in output
 
 
 def test_rejects_csv_when_extracted_text_is_stale():
-    original = b"Nom;Montant\\nJean Dupont;100\\n"
+    original = b"Nom;Montant\nJean Dupont;100\n"
     entity = SimpleNamespace(
         id=uuid4(),
         char_start=0,
@@ -85,7 +85,7 @@ def test_rejects_csv_when_extracted_text_is_stale():
     )
 
     with pytest.raises(ValueError, match="no longer matches"):
-        render_anonymized_csv(original, "Autre\\ttexte", [entity])
+        render_anonymized_csv(original, "Autre\ttexte", [entity])
 
 
 def test_company_legal_form_variants_share_canonical_identity():
