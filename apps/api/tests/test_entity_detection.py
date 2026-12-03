@@ -516,7 +516,7 @@ def test_structural_table_headers_are_excluded_without_accounting_word_list(monk
     text = (
         "[Feuille : Balance]\n"
         "Compte\tLibellé\tSOLDE\tCRÉDIT\tREPORT A\tDate opération\n"
-        "401000\tFOURNISSEUR DUPONT\t100\t0\t0\t2026-01-31\n"
+        "401000\tFOURNITURES DE BUREAU\t100\t0\t0\t2026-01-31\n"
     )
 
     class FakeNlp:
@@ -541,7 +541,7 @@ def test_table_header_detection_uses_layout_not_known_accounting_terms() -> None
 
     text = (
         "Code\tIntitulé opération\tValeur antérieure\tMouvement période\tValeur finale\n"
-        "401000\tFOURNISSEUR DUPONT\t100\t25\t125\n"
+        "401000\tFOURNITURES DE BUREAU\t100\t25\t125\n"
     )
     ranges = detection._tabular_header_ranges(text)
     header = text.splitlines()[0]
