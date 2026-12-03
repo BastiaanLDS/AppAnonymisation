@@ -113,10 +113,10 @@ def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
     excluded_columns: set[int] = set()
     in_table = False
     for line in lines:
-        raw = line.rstrip("\\r\\n")
+        raw = line.rstrip("\r\n")
         stripped = raw.strip()
         if offset in header_starts and not stripped.startswith("[Feuille :"):
-            cells = raw.split("\\t")
+            cells = raw.split("\t")
             excluded_columns = {
                 index for index, cell in enumerate(cells)
                 if normalize(cell) in non_entity_headers
@@ -131,7 +131,7 @@ def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
             in_table = False
             excluded_columns = set()
         elif in_table:
-            cells = raw.split("\\t")
+            cells = raw.split("\t")
             if len(cells) <= 1:
                 in_table = False
                 excluded_columns = set()
