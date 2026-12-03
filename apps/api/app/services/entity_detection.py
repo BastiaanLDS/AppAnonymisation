@@ -395,9 +395,10 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             else:
                 start, end = match.span()
             candidate = text[start:end].strip().rstrip(".,;:")
-            if recognizer == "company_context_regex":
-                # A broad context capture must not swallow a preceding person
-                # when a second company cue appears later in the same line.
+            if recognizer in {"company_context_regex", "company_legal_form_regex"}:
+                # A company cue can occur after a person's name in the same
+                # cell/line. Start the company span after that cue so the
+                # preceding person remains independently detectable.
                 nested_context = re.search(
                     r"(?i)\\b(?:fournisseur|client)\\b\\s*[:：]?\\s*",
                     candidate,
