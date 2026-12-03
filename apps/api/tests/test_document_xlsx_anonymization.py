@@ -29,7 +29,9 @@ def _workbook_bytes():
     sheet.title = "Balance"
     sheet.append(["Compte", "Libellé", "Débit", "Crédit", "Contact", "Fournisseur"])
     sheet.append(["401000", "FOURNITURES", 1250.50, 0, "JEAN DUPONT", "NOVALIS CONSEIL"])
-    sheet["A1"].font = copy(sheet["A1"].font)\nfrom openpyxl.styles import Font\n    sheet["A1"].font = Font(bold=True)
+    header_font = copy(sheet["A1"].font)
+    header_font.bold = True
+    sheet["A1"].font = header_font
     sheet["C2"].number_format = '#,##0.00 €'
     sheet["G1"] = "Référence"
     sheet["G2"] = "FAC-2026-001"
