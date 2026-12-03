@@ -23,6 +23,7 @@ class XlsxCellSpan:
 def _canonical_xlsx_and_spans(content: bytes) -> tuple[str, list[XlsxCellSpan]]:
     """Rebuild the exact text representation used by document extraction."""
     workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    formula_workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=False)
     sections: list[str] = []
     spans: list[XlsxCellSpan] = []
     offset = 0
@@ -30,13 +31,15 @@ def _canonical_xlsx_and_spans(content: bytes) -> tuple[str, list[XlsxCellSpan]]:
         for worksheet in workbook.worksheets:
             lines = [f"[Feuille : {worksheet.title}]"]
             row_values: list[list[tuple[str, str, bool, int]]] = []
+            formula_sheet = formula_workbook[worksheet.title]
             for row in worksheet.iter_rows():
                 cells: list[tuple[str, str, bool, int]] = []
                 for cell in row:
                     value = "" if cell.value is None else str(cell.value).strip()
                     raw_value = "" if cell.value is None else str(cell.value)
                     leading = len(raw_value) - len(raw_value.lstrip())
-                    cells.append((value, cell.coordinate, cell.data_type == "f", leading))
+                    is_formula = formula_sheet[cell.coordinate].data_type == "f"
+                    cells.append((value, cell.coordinate, is_formula, leading))
                 while cells and not cells[-1][0]:
                     cells.pop()
                 if any(item[0] for item in cells):
@@ -67,6 +70,7 @@ def _canonical_xlsx_and_spans(content: bytes) -> tuple[str, list[XlsxCellSpan]]:
             offset += 1
     finally:
         workbook.close()
+        formula_workbook.close()
 
     canonical = "\n\n".join(sections)
     canonical = canonical.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
