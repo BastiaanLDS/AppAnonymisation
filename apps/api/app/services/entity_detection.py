@@ -136,6 +136,9 @@ ACCOUNTING_NON_ENTITIES = {
     "designation", "solde debit", "solde credit", "solde debiteur",
     "solde crediteur", "debit exercice", "credit exercice", "code",
     "numero", "numero piece", "numero ecriture", "date exercice",
+    "journalcode", "journallib", "ecriturenum", "ecrituredate", "comptenum",
+    "comptelib", "compauxnum", "compauxlib", "pieceref", "piecedate",
+    "ecriturelib", "ecriturelet", "datelet", "validdate", "montantdevise", "idevise",
 }
 
 
@@ -317,6 +320,13 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                     start, end = match.span(1)
                     candidate = match.group(1).strip()
                     if candidate.split() and candidate.split()[0].casefold() in {"client", "fournisseur"}:
+                        continue
+                    if candidate.split() and candidate.split()[0].casefold() in {
+                        "social", "sociale", "mensuelle", "mensuel", "principal", "principale",
+                        "courant", "courante", "comptable", "comptes", "charges",
+                        "cotisations", "salarie", "salariee", "tns", "divers", "diverse",
+                        "report", "solde", "credit", "debit", "libelle",
+                    }:
                         continue
                     if _is_accounting_label(candidate):
                         continue
