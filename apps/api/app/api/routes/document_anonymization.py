@@ -732,6 +732,49 @@ def list_anonymized_xlsx_versions(
     )
 
 
+@router.get("/{document_id}/anonymized-xlsx/versions/{version}")
+def download_anonymized_xlsx_version(
+    project_id: UUID,
+    document_id: UUID,
+    version: int,
+    membership: Annotated[ProjectMember, Depends(require_project_role("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    if version < 1:
+        raise HTTPException(status_code=422, detail="Version must be greater than zero")
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    artifact = db.scalar(
+        select(DocumentArtifact)
+        .where(
+            DocumentArtifact.document_id == document_id,
+            DocumentArtifact.kind == ArtifactKind.ANONYMIZED_XLSX,
+        )
+        .order_by(DocumentArtifact.created_at.asc(), DocumentArtifact.id.asc())
+        .offset(version - 1)
+        .limit(1)
+    )
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Anonymized XLSX version not found")
+    try:
+        content = download_artifact(artifact.storage_key)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Unable to download anonymized XLSX version") from None
+    filename = f"{PurePath(document.original_filename).stem}.anonymized.v{version}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/{document_id}/anonymized-xlsx")
 def download_anonymized_xlsx_document(
     project_id: UUID,
