@@ -106,6 +106,7 @@ def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
         "n compte", "n° compte", "numero compte", "numero de compte general",
         "reference", "ref", "mouvement", "libelle mouvement",
         "intitule", "intitule du compte", "description", "description du compte",
+        "libelle", "libelle du tiers", "libelle du compte",
         "libelle ecriture", "libelle de l ecriture", "libelle compte",
         "nature", "solde", "solde debiteur", "solde crediteur",
         "debit", "credit", "montant", "montant debit", "montant credit",
