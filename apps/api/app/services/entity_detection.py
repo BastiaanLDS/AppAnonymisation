@@ -18,6 +18,7 @@ class Detection:
 PATTERNS = (
     ("EMAIL_ADDRESS", re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b"), 0.99, "email_regex"),
     ("IBAN", re.compile(r"(?i)\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b"), 0.99, "iban_regex"),
+    ("IBAN", re.compile(r"(?i)\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9*]){4,30}\b"), 0.90, "iban_masked_regex"),
     ("SIRET", re.compile(r"(?<![A-Z0-9])(?:\d[ .]?){13}\d(?![A-Z0-9])"), 0.99, "siret_regex"),
     ("SIREN", re.compile(r"(?<![A-Z0-9])(?:\d[ .]?){8}\d(?![A-Z0-9])"), 0.98, "siren_regex"),
     ("VAT_NUMBER", re.compile(r"(?i)\b(?:FR[ ]?[0-9A-Z]{2}[ ]?(?:[0-9 ]{9})|(?:DE\d{9}|IT\d{11}|ES[A-Z0-9]\d{7}[A-Z0-9]|NL[A-Z0-9]{12}|BE0?\d{9}|LU\d{8}|IE[A-Z0-9]{8,9}|PT\d{9}|PL\d{10}|ATU\d{8}|DK\d{8}|SE\d{12}|FI\d{8}|EL\d{9}|CZ\d{8,10}|RO\d{2,10}))\b"), 0.98, "vat_number_regex"),
@@ -160,7 +161,8 @@ def _valid_french_vat(value: str) -> bool:
 
 def _valid_candidate(entity_type: str, value: str) -> bool:
     if entity_type == "IBAN":
-        return _iban_valid(value)
+        compact = re.sub(r"\s+", "", value).upper()
+        return _iban_valid(value) or bool(re.search(r"(?:X{2,}|\*{2,})", compact))
     if entity_type == "SIREN":
         return len(_digits(value)) == 9 and _luhn_valid(value)
     if entity_type == "SIRET":
