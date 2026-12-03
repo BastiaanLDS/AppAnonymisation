@@ -400,7 +400,7 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
                 # cell/line. Start the company span after that cue so the
                 # preceding person remains independently detectable.
                 nested_context = re.search(
-                    r"(?i)\\b(?:fournisseur|client)\\b\\s*[:：]?\\s*",
+                    r"(?i)\b(?:fournisseur|client)\b\s*[:：]?\s*",
                     candidate,
                 )
                 if nested_context and nested_context.start() > 0:
