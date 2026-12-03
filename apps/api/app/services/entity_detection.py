@@ -199,6 +199,7 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
         "FAC": ("LOCATION", 0.74),
     }
     header_ranges = _tabular_header_ranges(text)
+    non_entity_cell_ranges = _tabular_non_entity_cell_ranges(text)
     non_entity_labels = {
         "siren", "siret", "tva", "iban", "euid", "rcs",
         "nom", "prenom", "prénom", "adresse", "personnes", "entreprises",
@@ -226,7 +227,7 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
             letters = [char for char in original if char.isalpha()]
             if uppercase_only and (not letters or not all(char == char.upper() for char in letters)):
                 continue
-            if _overlaps_ranges(start, end, header_ranges):
+            if _overlaps_ranges(start, end, header_ranges) or _overlaps_ranges(start, end, non_entity_cell_ranges):
                 continue
             raw_text = original.splitlines()[0].strip()
             entity_type, confidence = label_mapping.get(entity.label_, (None, 0.0))
@@ -444,6 +445,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
 def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detection]:
     is_fec = _is_fec_text(text)
     header_ranges = _tabular_header_ranges(text)
+    non_entity_cell_ranges = _tabular_non_entity_cell_ranges(text)
     found: list[Detection] = []
     for entity_type, pattern, confidence, recognizer in PATTERNS:
         if is_fec and entity_type == "COMPANY_NAME":
@@ -467,7 +469,7 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
                     start += nested_context.end()
                     candidate = candidate[nested_context.end():].strip()
                     end = start + len(candidate)
-            if _overlaps_ranges(start, end, header_ranges):
+            if _overlaps_ranges(start, end, header_ranges) or _overlaps_ranges(start, end, non_entity_cell_ranges):
                 continue
             if is_fec and recognizer == "unlabelled_full_name_heuristic":
                 continue
