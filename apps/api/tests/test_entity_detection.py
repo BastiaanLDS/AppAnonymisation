@@ -411,3 +411,15 @@ def test_fec_detection_ignores_headers_and_accounting_labels_but_keeps_contextua
         for item in results
     )
     assert all(text[item.start:item.end] == item.text for item in results)
+
+
+
+def test_detects_explicitly_masked_partial_iban(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    results = detection.detect_entities("Compte bancaire : FR76XXXX1234")
+    matches = [item for item in results if item.entity_type == "IBAN"]
+    assert len(matches) == 1
+    assert matches[0].text == "FR76XXXX1234"
+    assert matches[0].recognizer == "iban_masked_regex"
