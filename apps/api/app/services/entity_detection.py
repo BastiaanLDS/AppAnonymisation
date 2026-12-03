@@ -395,6 +395,17 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             else:
                 start, end = match.span()
             candidate = text[start:end].strip().rstrip(".,;:")
+            if recognizer == "company_context_regex":
+                # A broad context capture must not swallow a preceding person
+                # when a second company cue appears later in the same line.
+                nested_context = re.search(
+                    r"(?i)\\b(?:fournisseur|client)\\b\\s*[:：]?\\s*",
+                    candidate,
+                )
+                if nested_context and nested_context.start() > 0:
+                    start += nested_context.end()
+                    candidate = candidate[nested_context.end():].strip()
+                    end = start + len(candidate)
             if _overlaps_ranges(start, end, header_ranges):
                 continue
             if is_fec and recognizer == "unlabelled_full_name_heuristic":
