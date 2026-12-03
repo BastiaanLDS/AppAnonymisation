@@ -110,3 +110,53 @@ def test_rejects_entity_that_crosses_cell_boundary():
 
     with pytest.raises(ValueError, match="single XLSX cell"):
         render_anonymized_xlsx(original, extracted, [cross_cell])
+
+
+def test_anonymizes_entities_across_multiple_sheets_without_changing_sheet_order():
+    workbook = Workbook()
+    first = workbook.active
+    first.title = "Synthèse"
+    first.append(["Contact", "Montant"])
+    first.append(["ALICE MARTIN", 250])
+    second = workbook.create_sheet("Détails")
+    second.append(["Responsable"])
+    second.append(["PAUL DURAND"])
+    output = BytesIO()
+    workbook.save(output)
+    original = output.getvalue()
+    extracted = extract_document_text("multi.xlsx", original)
+    entities = [
+        _entity(extracted, "ALICE MARTIN", "PERSONNE_001"),
+        _entity(extracted, "PAUL DURAND", "PERSONNE_002"),
+    ]
+
+    anonymized, replaced_count = render_anonymized_xlsx(original, extracted, entities)
+
+    result = load_workbook(BytesIO(anonymized), data_only=False)
+    assert replaced_count == 2
+    assert result.sheetnames == ["Synthèse", "Détails"]
+    assert result["Synthèse"]["A2"].value == "PERSONNE_001"
+    assert result["Détails"]["A2"].value == "PERSONNE_002"
+    assert result["Synthèse"]["B2"].value == 250
+
+
+def test_preserves_formula_cells_while_anonymizing_text_cells():
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Calcul"
+    sheet["A1"] = "JEAN DUPONT"
+    sheet["B1"] = "=1+2"
+    sheet["C1"] = "Donnée"
+    output = BytesIO()
+    workbook.save(output)
+    original = output.getvalue()
+    extracted = extract_document_text("formules.xlsx", original)
+    entity = _entity(extracted, "JEAN DUPONT", "PERSONNE_001")
+
+    anonymized, replaced_count = render_anonymized_xlsx(original, extracted, [entity])
+
+    result = load_workbook(BytesIO(anonymized), data_only=False)
+    assert replaced_count == 1
+    assert result["Calcul"]["A1"].value == "PERSONNE_001"
+    assert result["Calcul"]["B1"].value == "=1+2"
+    assert result["Calcul"]["C1"].value == "Donnée"
