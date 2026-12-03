@@ -40,7 +40,7 @@ def test_anonymizes_csv_cells_and_preserves_accounting_structure():
     output, count = render_anonymized_csv(original, extracted, entities)
     rows = list(csv.reader(io.StringIO(output.decode("utf-8"), newline=""), delimiter=";"))
 
-    assert count == 2
+    assert count == 3
     assert len(rows) == 3
     assert all(len(row) == 5 for row in rows)
     assert rows[1][1] == "Facture SOCIETE_001"
