@@ -10,6 +10,7 @@ from app.api.routes.entities import router as entities_router
 from app.api.routes.documents import router as documents_router
 from app.api.routes.document_extraction import router as document_extraction_router
 from app.api.routes.document_detection import router as document_detection_router
+from app.api.routes.document_anonymization import router as document_anonymization_router
 from app.db.session import SessionLocal
 
 app = FastAPI(title="AppAnonym API")
@@ -22,6 +23,7 @@ app.include_router(entity_reviews_router)
 app.include_router(documents_router)
 app.include_router(document_extraction_router)
 app.include_router(document_detection_router)
+app.include_router(document_anonymization_router)
 
 
 @app.get("/health")
