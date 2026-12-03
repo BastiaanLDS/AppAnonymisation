@@ -14,3 +14,16 @@ class PseudonymizationPreparationResponse(BaseModel):
     entities: list[PseudonymizedEntity]
     status: str
     note: str
+
+
+from datetime import datetime
+
+
+class AnonymizedTextResponse(BaseModel):
+    document_id: UUID
+    status: str
+    artifact_kind: str
+    filename: str
+    replaced_entity_count: int
+    byte_count: int
+    created_at: datetime
