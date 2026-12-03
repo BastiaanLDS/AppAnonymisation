@@ -215,7 +215,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
     """Detect names in FEC labels only when an accounting label gives useful context."""
     detections: list[Detection] = []
     person_context = re.compile(
-        r"(?i:\b(?:capital|gérant(?:e)?|associé(?:e)?|rémunération(?:\s+gérant(?:e)?)?|paie))\s+"
+        r"(?i)(?i:\b(?:capital|gérant(?:e)?|associé(?:e)?|rémunération(?:\s+gérant(?:e)?)?|paie))\s+"
         r"(?!EURL\b|SARL\b|SASU?\b)"
         r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:\s+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){1,2})"
     )
@@ -224,25 +224,25 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,5})"
     )
     company_context = re.compile(
-        r"(?i:\b(?:client|fournisseur|capital))\s+"
+        r"(?i)(?i:\b(?:client|fournisseur|capital))\s+"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:de|du|des|la|le|les|et)\s+[A-ZÀ-ÖØ-Þ]?[A-Za-zÀ-ÖØ-öø-ÿ'-]+|\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*){0,5})"
     )
     company_suffix = re.compile(
-        r"(?i:\b(?:client|fournisseur)\s+)"
+        r"(?i)(?i:\b(?:client|fournisseur)\s+)"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*){0,4}\s+"
         r"(?:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\b)"
     )
     company_suffix_without_context = re.compile(
-        r"\b([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
+        r"(?i)\b([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
         r"(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4}\s+"
         r"(?i:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS))\b"
     )
     person_single_context = re.compile(
-        r"(?i:\b(?:gérant(?:e)?|associé(?:e)?)\s+)"
+        r"(?i)(?i:\b(?:gérant(?:e)?|associé(?:e)?)\s+)"
         r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30})\b"
     )
     company_invoice_context = re.compile(
-        r"(?i:\b(?:facture|facturation|paiement)\s+(?:de\s+)?)"
+        r"(?i)(?i:\b(?:facture|facturation|paiement)\s+(?:de\s+)?)"
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
         r"(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4})"
     )
