@@ -22,6 +22,51 @@ from app.services.object_storage import download_artifact
 router = APIRouter(prefix="/projects/{project_id}/documents", tags=["detection"])
 
 
+@router.get("/{document_id}/detections", response_model=EntityDetectionResponse)
+def get_project_document_detections(
+    project_id: UUID,
+    document_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntityDetectionResponse:
+    """Return detections for one document without modifying them."""
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    entities = list(
+        db.scalars(
+            select(Entity)
+            .where(Entity.document_id == document.id)
+            .order_by(Entity.char_start, Entity.char_end, Entity.id)
+        ).all()
+    )
+    return EntityDetectionResponse(
+        document_id=document.id,
+        status="detected" if entities else "empty",
+        detected_count=len(entities),
+        entities=[
+            {
+                "id": entity.id,
+                "entity_type": entity.entity_type,
+                "text": entity.surface_text,
+                "char_start": entity.char_start,
+                "char_end": entity.char_end,
+                "confidence": entity.confidence,
+                "status": entity.status.value,
+                "recognizer": entity.recognizer,
+            }
+            for entity in entities
+        ],
+    )
+
+
 @router.post("/{document_id}/detect", response_model=EntityDetectionResponse)
 def detect_project_document_entities(
     project_id: UUID,
