@@ -98,10 +98,16 @@ def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
     header_ranges = _tabular_header_ranges(text)
     header_starts = {start for start, _ in header_ranges}
     non_entity_headers = {
+        # Accounting values and transaction metadata are not identity fields.
+        "date", "date operation", "date de piece", "date piece", "date valeur",
+        "journal", "journal code", "journal libelle", "code journal",
+        "numero", "numero de piece", "num piece", "piece", "reference piece",
+        "reference", "ref", "mouvement", "libelle mouvement",
         "intitule", "intitule du compte", "description", "description du compte",
-        "nature", "solde", "debit", "credit", "montant", "total",
-        "report", "report a", "report a nouveau", "numero de compte",
-        "compte", "compte general", "code", "code compte",
+        "nature", "solde", "solde debiteur", "solde crediteur",
+        "debit", "credit", "montant", "montant debit", "montant credit",
+        "total", "report", "report a", "report a nouveau",
+        "numero de compte", "compte", "compte general", "code", "code compte",
     }
 
     def normalize(value: str) -> str:
