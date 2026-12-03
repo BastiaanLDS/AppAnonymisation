@@ -383,6 +383,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
 
 def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detection]:
     is_fec = _is_fec_text(text)
+    header_ranges = _tabular_header_ranges(text)
     found: list[Detection] = []
     for entity_type, pattern, confidence, recognizer in PATTERNS:
         if is_fec and entity_type == "COMPANY_NAME":
@@ -394,6 +395,8 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             else:
                 start, end = match.span()
             candidate = text[start:end].strip().rstrip(".,;:")
+            if _overlaps_ranges(start, end, header_ranges):
+                continue
             if is_fec and recognizer == "unlabelled_full_name_heuristic":
                 continue
             if is_fec and entity_type == "COMPANY_NAME":
