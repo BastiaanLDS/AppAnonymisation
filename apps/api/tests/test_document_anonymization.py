@@ -17,7 +17,7 @@ def entity(start, end, surface, replacement, status=EntityStatus.ACCEPTED):
 def test_replaces_only_accepted_and_edited_spans() -> None:
     source = "Jean Dupont travaille chez Novalis."
     person = entity(0, 11, "Jean Dupont", "PERSONNE_001")
-    company = entity(26, 33, "Novalis", "SOCIETE_001")
+    company = entity(27, 34, "Novalis", "SOCIETE_001")
     pending = entity(0, 11, "Jean Dupont", None, EntityStatus.SUGGESTED)
 
     result = render_anonymized_text(source, [pending, company, person])
