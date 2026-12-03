@@ -454,3 +454,61 @@ def test_xlsx_balance_keeps_identity_values_in_ambiguous_uppercase_columns(monke
     assert ("PERSON", "MARIE LENOIR") in values
     assert not any(item.text in {"FOURNITURES", "PRESTATIONS"} for item in results)
     assert all(extracted[item.start:item.end] == item.text for item in results)
+
+
+
+def test_xlsx_balance_handles_multiple_sections_with_different_header_layouts(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Grand livre"
+    sheet.append(["DATE COMPTABLE", "CODE JRNL", "LIBELLÉ ÉCRITURE", "FOURNISSEUR"])
+    sheet.append(["31/01/2026", "ACH", "ACHAT DE MATÉRIEL", "ALPHA SERVICES"])
+    sheet.append(["Détail des contacts"])
+    sheet.append(["N° COMPTE", "INTITULÉ", "CONTACT", "SOCIÉTÉ"])
+    sheet.append(["401000", "FOURNITURES", "CLAIRE MOREAU", "ORION CONSEIL"])
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    extracted = extract_document_text("grand_livre_sections.xlsx", buffer.getvalue())
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (
+                ("31/01/2026", "ORG"),
+                ("ACH", "ORG"),
+                ("ACHAT DE MATÉRIEL", "ORG"),
+                ("ALPHA SERVICES", "ORG"),
+                ("401000", "ORG"),
+                ("FOURNITURES", "ORG"),
+                ("CLAIRE MOREAU", "PER"),
+                ("ORION CONSEIL", "ORG"),
+            ):
+                start = value.casefold().find(phrase.casefold())
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=value[start:start + len(phrase)],
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(extracted)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("COMPANY_NAME", "ALPHA SERVICES") in values
+    assert ("PERSON", "CLAIRE MOREAU") in values
+    assert ("COMPANY_NAME", "ORION CONSEIL") in values
+    assert not any(
+        item.text in {
+            "31/01/2026", "ACH", "ACHAT DE MATÉRIEL", "401000", "FOURNITURES",
+        }
+        for item in results
+    )
+    assert all(extracted[item.start:item.end] == item.text for item in results)
