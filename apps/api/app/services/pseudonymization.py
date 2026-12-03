@@ -45,6 +45,27 @@ def normalize_source_value(value: str) -> str:
     return " ".join(normalized.casefold().split())
 
 
+COMPANY_LEGAL_SUFFIXES = {
+    "sas", "sasu", "sarl", "eurl", "sa", "s a", "snc", "sci",
+    "scop", "selarl", "selas", "association", "asso",
+}
+
+
+def canonicalize_identity(entity_type: str, source_value: str) -> str:
+    """Resolve common company-name variants to one project pseudonym key.
+
+    Legal forms are excluded from the identity key, so e.g. 'YouTrust' and
+    'YouTrust SAS' share a pseudonym. The original reviewed surface remains
+    unchanged in the Entity record and in the output outside replaced spans.
+    """
+    normalized = normalize_source_value(source_value)
+    if entity_type.strip().upper() == "COMPANY_NAME":
+        words = normalized.split()
+        if len(words) > 1 and words[-1].replace(".", "") in COMPANY_LEGAL_SUFFIXES:
+            normalized = " ".join(words[:-1])
+    return normalized
+
+
 def _source_digest(entity_type: str, normalized_value: str, secret: str) -> str:
     """Return a purpose-separated HMAC; never use an unkeyed hash for names."""
     message = (
