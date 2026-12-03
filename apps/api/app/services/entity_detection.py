@@ -202,6 +202,11 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*){0,4}\s+"
         r"(?:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\b)"
     )
+    company_suffix_without_context = re.compile(
+        r"\\b([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
+        r"(?:\\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4}\\s+"
+        r"(?i:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\\b"
+    )
     cabinet_context = re.compile(
         r"(?i)\b(Cabinet\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:&|et)\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]+)?)"
     )
@@ -218,8 +223,8 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                 header_skipped = True
             continue
         row = line.rstrip("\r\n").split("\t")
-        # FEC EcritureLib is column 10 (zero-based); CompAuxLib is column 7.
-        for column_index in (7, 10):
+        # FEC CompteLib, CompAuxLib and EcritureLib are columns 5, 7 and 10.
+        for column_index in (5, 7, 10):
             if column_index >= len(row):
                 continue
             field_start = offset + sum(len(value) + 1 for value in row[:column_index])
@@ -242,6 +247,19 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                             confidence=item.confidence,
                             recognizer=item.recognizer,
                         ))
+            if column_index == 7:
+                # CompAuxLib is already a third-party name field; legal-form
+                # suffixes are meaningful even without a "Client" prefix.
+                for match in company_suffix_without_context.finditer(value):
+                    start, end = match.span(1)
+                    detections.append(Detection(
+                        entity_type="COMPANY_NAME",
+                        start=field_start + start,
+                        end=field_start + end,
+                        text=match.group(1).strip(),
+                        confidence=0.93,
+                        recognizer="fec_company_legal_suffix_without_context_regex",
+                    ))
             for pattern, entity_type, recognizer, confidence in (
                 (person_context, "PERSON", "fec_person_context_regex", 0.90),
                 (company_prefix, "COMPANY_NAME", "fec_company_legal_form_regex", 0.93),
