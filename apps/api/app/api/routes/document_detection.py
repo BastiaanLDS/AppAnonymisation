@@ -149,3 +149,42 @@ def detect_project_document_entities(
             for entity in entities
         ],
     )
+
+
+@router.delete("/{document_id}/detections")
+def reset_project_document_detections(
+    project_id: UUID,
+    document_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("editor"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, str | int]:
+    """Remove detections for one document while preserving its source and extraction."""
+    document = db.scalar(
+        select(Document)
+        .where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    entities = list(
+        db.scalars(
+            select(Entity).where(Entity.document_id == document.id)
+        ).all()
+    )
+    deleted_count = len(entities)
+    for entity in entities:
+        # Entity.reviews uses delete-orphan cascade, so review comments and
+        # correction proposals are removed with the detection they concern.
+        db.delete(entity)
+
+    db.commit()
+    return {
+        "document_id": str(document.id),
+        "status": "reset",
+        "deleted_entities": deleted_count,
+    }
