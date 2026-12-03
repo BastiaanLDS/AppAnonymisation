@@ -100,10 +100,13 @@ def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
     non_entity_headers = {
         # Accounting values and transaction metadata are not identity fields.
         "date", "date operation", "date de piece", "date piece", "date valeur",
-        "journal", "journal code", "journal libelle", "code journal",
+        "date comptable", "date ecriture", "date d operation",
+        "journal", "journal code", "journal libelle", "code journal", "code jrnl",
         "numero", "numero de piece", "num piece", "piece", "reference piece",
+        "n compte", "numero compte", "numero de compte general",
         "reference", "ref", "mouvement", "libelle mouvement",
         "intitule", "intitule du compte", "description", "description du compte",
+        "libelle ecriture", "libelle de l ecriture", "libelle compte",
         "nature", "solde", "solde debiteur", "solde crediteur",
         "debit", "credit", "montant", "montant debit", "montant credit",
         "total", "report", "report a", "report a nouveau",
