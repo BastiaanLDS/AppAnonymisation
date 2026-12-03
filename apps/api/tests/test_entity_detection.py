@@ -391,7 +391,9 @@ def test_fec_detection_ignores_headers_and_accounting_labels_but_keeps_contextua
         "OD20260002\t20261201\tCapital EURL Martin Conseil\t0\t100\t\t\t20261201\t\t",
         "OD\tOpérations diverses\t3\t20261201\t622000\tHonoraires\t\tCabinet Durand & Associés\t"
         "OD20260003\t20261201\tHonoraires Operations Diverses\t100\t0\t\t\t20261201\t\t",
-        "OD\tOpérations diverses\t4\t20261201\t455000\tAssocié\t\tBastiaan Martin\t"
+        "OD\tOpérations diverses\t4\t20261201\t622000\tPrestations\t\tCHU Dijon Bourgogne\t"
+        "OD20260004\t20261201\tFacture client Groupe Santé Bourgogne\t100\t0\t\t\t20261201\t\t",
+        "OD\tOpérations diverses\t5\t20261201\t455000\tAssocié\t\tBastiaan Martin\t"
         "OD20260004\t20261201\tCompte courant associé Bastiaan Martin\t0\t100\t\t\t20261201\t\t",
     ]
     text = header + "\n" + "\n".join(rows) + "\n"
@@ -402,6 +404,8 @@ def test_fec_detection_ignores_headers_and_accounting_labels_but_keeps_contextua
     assert ("PERSON", "Bastien Martin") in values
     assert ("PERSON", "Bastiaan Martin") in values
     assert ("COMPANY_NAME", "EURL Martin Conseil") in values
+    assert ("COMPANY_NAME", "CHU Dijon Bourgogne") in values
+    assert ("COMPANY_NAME", "Groupe Santé Bourgogne") in values
     assert not any(
         item.text in {
             "JournalLib", "EcritureNum", "EcritureDate", "CompteLib",
