@@ -55,3 +55,87 @@ def test_rejects_unsupported_document_format() -> None:
 def test_rejects_empty_extracted_content() -> None:
     with pytest.raises(ValueError, match="No text content"):
         extract_document_text("document.txt", b" \n\t ")
+
+
+
+def test_xlsx_balance_extracts_headers_and_preserves_uppercase_entities_without_header_false_positives(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Balance générale"
+    sheet.append([
+        "NUMÉRO DE COMPTE",
+        "INTITULÉ",
+        "SOLDE",
+        "CRÉDIT",
+        "REPORT A",
+        "NOM DU CONTACT",
+        "FOURNISSEUR",
+    ])
+    sheet.append([
+        "401000",
+        "FOURNITURES DE BUREAU",
+        1250.00,
+        0,
+        0,
+        "JEAN DUPONT",
+        "YOUTRUST",
+    ])
+    sheet.append([
+        "411000",
+        "PRESTATION DE CONSEIL",
+        0,
+        2400.00,
+        0,
+        "ÉLODIE MARTIN",
+        "GROUPE SANTÉ BOURGOGNE",
+    ])
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    extracted = extract_document_text("balance_generale.xlsx", buffer.getvalue())
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (
+                ("SOLDE", "ORG"),
+                ("CRÉDIT", "ORG"),
+                ("REPORT A", "ORG"),
+                ("JEAN DUPONT", "PER"),
+                ("YOUTRUST", "ORG"),
+                ("ÉLODIE MARTIN", "PER"),
+                ("GROUPE SANTÉ BOURGOGNE", "ORG"),
+            ):
+                start = value.casefold().find(phrase.casefold())
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=value[start:start + len(phrase)],
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(extracted)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert "[Feuille : Balance générale]" in extracted
+    assert ("PERSON", "JEAN DUPONT") in values
+    assert ("COMPANY_NAME", "YOUTRUST") in values
+    assert ("PERSON", "ÉLODIE MARTIN") in values
+    assert ("COMPANY_NAME", "GROUPE SANTÉ BOURGOGNE") in values
+    assert not any(
+        item.text in {"SOLDE", "CRÉDIT", "REPORT A"}
+        for item in results
+    )
+    assert all(extracted[item.start:item.end] == item.text for item in results)
+    assert not any(
+        item.entity_type in {"PERSON", "COMPANY_NAME"}
+        and item.text in {"401000", "1250.0", "2400.0", "FOURNITURES DE BUREAU"}
+        for item in results
+    )
