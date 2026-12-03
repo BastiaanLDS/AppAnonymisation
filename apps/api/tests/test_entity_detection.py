@@ -505,3 +505,78 @@ def test_fec_detects_single_word_names_in_explicit_accounting_contexts(monkeypat
         for item in results
     )
     assert all(text[item.start:item.end] == item.text for item in results)
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "SOLDE",
+        "CRÉDIT",
+        "CREDIT",
+        "REPORT A",
+        "REPORT À NOUVEAU",
+        "COMPTE",
+        "LIBELLÉ",
+        "JOURNAL",
+        "DATE",
+        "MONTANT",
+        "DEBIT",
+    ],
+)
+def test_accounting_labels_are_not_entities_even_when_uppercase(monkeypatch, label) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    text = f"En-tête comptable : {label}"
+    start = text.index(label)
+    entity = SimpleNamespace(
+        text=label,
+        label_="ORG",
+        start_char=start,
+        end_char=start + len(label),
+    )
+
+    class FakeNlp:
+        def __call__(self, _text):
+            return SimpleNamespace(ents=[entity])
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    assert detection.detect_entities(text) == []
+
+
+def test_fec_contextual_names_are_detected_when_values_are_uppercase(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    header = (
+        "JournalCode\tJournalLib\tEcritureNum\tEcritureDate\tCompteNum\tCompteLib\t"
+        "CompAuxNum\tCompAuxLib\tPieceRef\tPieceDate\tEcritureLib\tDebit\tCredit"
+    )
+    rows = [
+        "OD\tOPERATIONS DIVERSES\t1\t20261201\t641100\tREMUNERATION GERANT BASTIAAN\t\t\t"
+        "PAIE1\t20261201\tFACTURE CLIENT YOUTRUST SAS\t100\t0",
+    ]
+    text = header + "\n" + "\n".join(rows) + "\n"
+
+    results = detection.detect_entities(text)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("PERSON", "BASTIAAN") in values
+    assert ("COMPANY_NAME", "YOUTRUST SAS") in values
+    assert not any(
+        item.text in {"SOLDE", "CREDIT", "REPORT A", "OPERATIONS DIVERSES"}
+        for item in results
+    )
+    assert all(text[item.start:item.end] == item.text for item in results)
+
+
+def test_accounting_label_normalization_ignores_case_accents_and_spacing() -> None:
+    import app.services.entity_detection as detection
+
+    assert detection._is_accounting_label(" SOLDE ") is True
+    assert detection._is_accounting_label("Crédit") is True
+    assert detection._is_accounting_label("REPORT À NOUVEAU") is True
+    assert detection._is_accounting_label("Report   A") is True
+    assert detection._is_accounting_label("Bastiaan") is False
+    assert detection._is_accounting_label("YouTrust SAS") is False
