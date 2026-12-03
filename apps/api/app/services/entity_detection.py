@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -95,6 +96,8 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
             leading += person_match.end()
         normalized_text = " ".join(raw_text.casefold().split()).strip(" :;,.")
         if (
+            _is_accounting_label(raw_text)
+            or
             entity_type is None
             or not normalized_text
             or normalized_text in non_entity_labels
@@ -114,6 +117,33 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
             )
         )
     return detections
+
+
+ACCOUNTING_NON_ENTITIES = {
+    "solde", "solde initial", "solde final", "nouveau solde", "ancien solde",
+    "credit", "debit", "report a", "report a nouveau", "report nouveau",
+    "a nouveau", "libelle", "compte", "comptes", "numero de compte",
+    "journal", "journal code", "journal libelle", "ecriture", "ecritures",
+    "ecriture numero", "date", "date piece", "piece", "piece ref",
+    "reference", "montant", "montants", "devise", "debit cumule",
+    "credit cumule", "total", "totaux", "sous total", "balance",
+    "balance generale", "bilan", "lettrage", "date lettrage",
+    "echeance", "ouverture", "cloture", "mouvement", "mouvements",
+    "auxiliaire", "compte auxiliaire", "compte general", "intitule",
+    "libelle compte", "libelle ecriture", "code journal", "code devise",
+    "quantite", "taux", "piece justificative", "valid date",
+}
+
+
+def _normalize_accounting_label(value: str) -> str:
+    folded = unicodedata.normalize("NFKD", value.casefold())
+    without_marks = "".join(char for char in folded if not unicodedata.combining(char))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", without_marks).split())
+
+
+def _is_accounting_label(value: str) -> bool:
+    normalized = _normalize_accounting_label(value)
+    return normalized in ACCOUNTING_NON_ENTITIES
 
 
 def _digits(value: str) -> str:
@@ -282,6 +312,8 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                 for match in pattern.finditer(value):
                     start, end = match.span(1)
                     candidate = match.group(1).strip()
+                    if _is_accounting_label(candidate):
+                        continue
                     if recognizer == "fec_person_single_context_regex" and candidate.casefold() in {
                         "social", "mensuelle", "mensuel", "principal", "principale",
                         "courant", "courante", "comptable", "comptes", "charges",
@@ -349,6 +381,8 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             # Reject generic headings, legal labels and one-letter fragments
             # accidentally captured after a company-context cue.
             normalized_candidate = " ".join(candidate.casefold().split()).strip(" :;,.-")
+            if _is_accounting_label(candidate):
+                continue
             if recognizer == "company_context_regex" and (
                 len(normalized_candidate) < 3
                 or normalized_candidate in {
@@ -383,12 +417,12 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
     if is_fec:
         found.extend(
             item for item in _detect_fec_contextual_names(text)
-            if item.confidence >= confidence_threshold
+            if item.confidence >= confidence_threshold and not _is_accounting_label(item.text)
         )
     else:
         found.extend(
             item for item in _detect_with_french_ner(text)
-            if item.confidence >= confidence_threshold
+            if item.confidence >= confidence_threshold and not _is_accounting_label(item.text)
         )
 
     # Prefer the most specific/longest detection when patterns overlap.
