@@ -360,20 +360,6 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                     candidate = match.group(1).strip()
                     if candidate.split() and candidate.split()[0].casefold() in {"client", "fournisseur"}:
                         continue
-                    if candidate.split() and candidate.split()[0].casefold() in {
-                        "social", "sociale", "mensuelle", "mensuel", "principal", "principale",
-                        "courant", "courante", "comptable", "comptes", "charges",
-                        "cotisations", "salarie", "salariee", "tns", "divers", "diverse",
-                        "report", "solde", "credit", "debit", "libelle",
-                    }:
-                        continue
-                    if recognizer == "fec_person_single_context_regex" and candidate.casefold() in {
-                        "social", "mensuelle", "mensuel", "principal", "principale",
-                        "courant", "courante", "comptable", "comptes", "charges",
-                        "cotisations", "salarié", "salarie", "salariée", "salariee",
-                        "tns", "divers", "diverse",
-                    }:
-                        continue
                     detections.append(Detection(
                         entity_type=entity_type,
                         start=field_start + start,
