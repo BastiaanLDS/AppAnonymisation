@@ -205,7 +205,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
     company_suffix_without_context = re.compile(
         r"\b([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
         r"(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4}\s+"
-        r"(?i:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\b"
+        r"(?i:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS))\b"
     )
     cabinet_context = re.compile(
         r"(?i)\b(Cabinet\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:&|et)\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]+)?)"
