@@ -195,9 +195,12 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
     )
     offset = 0
     lines = text.splitlines(keepends=True)
-    for line_index, line in enumerate(lines):
-        if line_index == 0:
+    header_skipped = False
+    for line in lines:
+        if not header_skipped:
             offset += len(line)
+            if line.strip():
+                header_skipped = True
             continue
         row = line.rstrip("\r\n").split("\t")
         # FEC EcritureLib is column 10 (zero-based); CompAuxLib is column 7.
@@ -321,7 +324,7 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
     # FEC column headers and accounting labels are poor NER input: use only
     # contextual name rules for those files, while keeping structured regexes.
     if is_fec:
-        found.extend(_detect_fec_contextual_names(text))
+        found.extend(\n            item for item in _detect_fec_contextual_names(text)\n            if item.confidence >= confidence_threshold\n        )
     else:
         found.extend(
             item for item in _detect_with_french_ner(text)
