@@ -686,6 +686,52 @@ def anonymize_project_xlsx_document(
     )
 
 
+@router.get(
+    "/{document_id}/anonymized-xlsx/versions",
+    response_model=AnonymizedTextVersionsResponse,
+)
+def list_anonymized_xlsx_versions(
+    project_id: UUID,
+    document_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> AnonymizedTextVersionsResponse:
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    artifacts = list(
+        db.scalars(
+            select(DocumentArtifact)
+            .where(
+                DocumentArtifact.document_id == document_id,
+                DocumentArtifact.kind == ArtifactKind.ANONYMIZED_XLSX,
+            )
+            .order_by(DocumentArtifact.created_at.asc(), DocumentArtifact.id.asc())
+        ).all()
+    )
+    stem = PurePath(document.original_filename).stem
+    return AnonymizedTextVersionsResponse(
+        document_id=document_id,
+        versions=[
+            AnonymizedTextVersion(
+                version=index,
+                filename=f"{stem}.anonymized.v{index}.xlsx",
+                checksum_sha256=artifact.checksum_sha256,
+                byte_count=artifact.size_bytes,
+                created_at=artifact.created_at,
+            )
+            for index, artifact in enumerate(artifacts, start=1)
+        ],
+        latest_version=len(artifacts) or None,
+    )
+
+
 @router.get("/{document_id}/anonymized-xlsx")
 def download_anonymized_xlsx_document(
     project_id: UUID,
