@@ -82,11 +82,11 @@ def _tabular_header_ranges(text: str) -> list[tuple[int, int]]:
         # uppercase exports). Require at least one recognizable column label
         # before excluding the row from entity detection.
         header_terms = re.compile(
-            r"(?i)\\b(?:nom|pr[ée]nom|contact|soci[ée]t[ée]|organisation|"
+            r"(?i)\b(?:nom|pr[ée]nom|contact|soci[ée]t[ée]|organisation|"
             r"entreprise|fournisseur|client|identifiant|code|libell[ée]|"
             r"date|journal|num[ée]ro|compte|solde|d[ée]bit|cr[ée]dit|"
             r"montant|r[ée]f[ée]rence|adresse|t[ée]l[ée]phone|email|"
-            r"courriel|raison sociale)\\b"
+            r"courriel|raison sociale)\b"
         )
         has_header_label = any(header_terms.search(cell) for cell in nonempty)
         next_row_matches = len(next_cells) == len(cells) and len(next_cells) >= 3
