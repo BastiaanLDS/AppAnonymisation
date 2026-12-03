@@ -328,7 +328,10 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
     # FEC column headers and accounting labels are poor NER input: use only
     # contextual name rules for those files, while keeping structured regexes.
     if is_fec:
-        found.extend(\n            item for item in _detect_fec_contextual_names(text)\n            if item.confidence >= confidence_threshold\n        )
+        found.extend(
+            item for item in _detect_fec_contextual_names(text)
+            if item.confidence >= confidence_threshold
+        )
     else:
         found.extend(
             item for item in _detect_with_french_ner(text)
