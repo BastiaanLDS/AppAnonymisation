@@ -207,6 +207,15 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4}\s+"
         r"(?i:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS))\b"
     )
+    person_single_context = re.compile(
+        r"(?i:\\b(?:gérant(?:e)?|associé(?:e)?)\\s+)"
+        r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30})\\b"
+    )
+    company_invoice_context = re.compile(
+        r"(?i:\\b(?:facture|facturation|paiement)\\s+(?:de\\s+)?)"
+        r"([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
+        r"(?:\\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4})"
+    )
     cabinet_context = re.compile(
         r"(?i)\b(Cabinet\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ&'’.-]*(?:\s+(?:&|et)\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]+)?)"
     )
@@ -262,15 +271,24 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                     ))
             for pattern, entity_type, recognizer, confidence in (
                 (person_context, "PERSON", "fec_person_context_regex", 0.90),
+                (person_single_context, "PERSON", "fec_person_single_context_regex", 0.88),
                 (company_prefix, "COMPANY_NAME", "fec_company_legal_form_regex", 0.93),
                 (company_context, "COMPANY_NAME", "fec_company_context_regex", 0.90),
                 (company_suffix, "COMPANY_NAME", "fec_company_legal_suffix_regex", 0.93),
+                (company_invoice_context, "COMPANY_NAME", "fec_company_invoice_context_regex", 0.88),
                 (cabinet_context, "COMPANY_NAME", "fec_cabinet_context_regex", 0.90),
                 (institution_prefix, "COMPANY_NAME", "fec_institution_context_regex", 0.93),
             ):
                 for match in pattern.finditer(value):
                     start, end = match.span(1)
                     candidate = match.group(1).strip()
+                    if recognizer == "fec_person_single_context_regex" and candidate.casefold() in {
+                        "social", "mensuelle", "mensuel", "principal", "principale",
+                        "courant", "courante", "comptable", "comptes", "charges",
+                        "cotisations", "salarié", "salarie", "salariée", "salariee",
+                        "tns", "divers", "diverse",
+                    }:
+                        continue
                     detections.append(Detection(
                         entity_type=entity_type,
                         start=field_start + start,
