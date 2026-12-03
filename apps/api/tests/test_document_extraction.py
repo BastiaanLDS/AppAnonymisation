@@ -267,3 +267,73 @@ def test_xlsx_balance_ignores_headers_in_multiple_tables_on_same_sheet(monkeypat
     )
     assert all(extracted[item.start:item.end] == item.text for item in results)
 
+
+
+
+def test_xlsx_balance_ignores_additional_accounting_columns_and_keeps_identity_columns(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import app.services.entity_detection as detection
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Mouvements"
+    sheet.append([
+        "DATE",
+        "JOURNAL",
+        "NUMÉRO DE PIÈCE",
+        "MOUVEMENT",
+        "SOLDE DÉBITEUR",
+        "SOLDE CRÉDITEUR",
+        "NOM DU CONTACT",
+        "FOURNISSEUR",
+    ])
+    sheet.append([
+        "2026-01-31",
+        "OD",
+        "FAC-2026-001",
+        "OPÉRATIONS DIVERSES",
+        0,
+        1250.00,
+        "JEAN DUPONT",
+        "YOUTRUST",
+    ])
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    extracted = extract_document_text("mouvements_comptables.xlsx", buffer.getvalue())
+
+    class FakeNlp:
+        def __call__(self, value):
+            entities = []
+            for phrase, label in (
+                ("2026-01-31", "ORG"),
+                ("OD", "ORG"),
+                ("FAC-2026-001", "ORG"),
+                ("OPÉRATIONS DIVERSES", "ORG"),
+                ("JEAN DUPONT", "PER"),
+                ("YOUTRUST", "ORG"),
+            ):
+                start = value.casefold().find(phrase.casefold())
+                if start >= 0:
+                    entities.append(SimpleNamespace(
+                        text=value[start:start + len(phrase)],
+                        label_=label,
+                        start_char=start,
+                        end_char=start + len(phrase),
+                    ))
+            return SimpleNamespace(ents=entities)
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: FakeNlp())
+    results = detection.detect_entities(extracted)
+    values = {(item.entity_type, item.text) for item in results}
+
+    assert ("PERSON", "JEAN DUPONT") in values
+    assert ("COMPANY_NAME", "YOUTRUST") in values
+    assert not any(
+        item.text in {
+            "2026-01-31", "OD", "FAC-2026-001", "OPÉRATIONS DIVERSES",
+        }
+        for item in results
+    )
+    assert all(extracted[item.start:item.end] == item.text for item in results)
