@@ -78,10 +78,21 @@ def _tabular_header_ranges(text: str) -> list[tuple[int, int]]:
         mostly_text = bool(nonempty) and sum(
             bool(re.search(r"[A-Za-zÀ-ÖØ-öø-ÿ]", cell)) for cell in nonempty
         ) / len(nonempty) >= 0.70
+        # A first data row can look exactly like a header (especially in
+        # uppercase exports). Require at least one recognizable column label
+        # before excluding the row from entity detection.
+        header_terms = re.compile(
+            r"(?i)\\b(?:nom|pr[ée]nom|contact|soci[ée]t[ée]|organisation|"
+            r"entreprise|fournisseur|client|identifiant|code|libell[ée]|"
+            r"date|journal|num[ée]ro|compte|solde|d[ée]bit|cr[ée]dit|"
+            r"montant|r[ée]f[ée]rence|adresse|t[ée]l[ée]phone|email|"
+            r"courriel|raison sociale)\\b"
+        )
+        has_header_label = any(header_terms.search(cell) for cell in nonempty)
         next_row_matches = len(next_cells) == len(cells) and len(next_cells) >= 3
         previous_width = len(previous_nonempty.split("\t")) if previous_nonempty else 0
         starts_table = previous_nonempty is None or previous_nonempty.lstrip().startswith("[Feuille :") or previous_width != len(cells)
-        if enough_cells and mostly_filled and distinct_labels and mostly_text and next_row_matches and starts_table:
+        if enough_cells and mostly_filled and distinct_labels and mostly_text and has_header_label and next_row_matches and starts_table:
             ranges.append((offset, offset + len(raw)))
         previous_nonempty = raw
         offset += len(line)
