@@ -406,6 +406,7 @@ def test_fec_detection_ignores_headers_and_accounting_labels_but_keeps_contextua
     assert ("COMPANY_NAME", "EURL Martin Conseil") in values
     assert ("COMPANY_NAME", "CHU Dijon Bourgogne") in values
     assert ("COMPANY_NAME", "Groupe Santé Bourgogne") in values
+    assert ("IBAN", "FR76XXXX1234") in values
     assert not any(
         item.text in {
             "JournalLib", "EcritureNum", "EcritureDate", "CompteLib",
