@@ -1,16 +1,28 @@
+import hashlib
+from datetime import datetime, timezone
+from pathlib import PurePath
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.project_permissions import require_project_role
 from app.db.session import get_db
+from app.domain.enums import ArtifactKind, EntityStatus, JobStatus, JobType
+from app.models.document import Document
+from app.models.document_artifact import DocumentArtifact
+from app.models.entity import Entity
+from app.models.processing_job import ProcessingJob
 from app.models.project_member import ProjectMember
 from app.schemas.pseudonymization import (
+    AnonymizedTextResponse,
     PseudonymizationPreparationResponse,
     PseudonymizedEntity,
 )
+from app.services.document_anonymization import render_anonymized_text
+from app.services.object_storage import download_artifact, upload_artifact
 from app.services.pseudonymization import prepare_document_pseudonyms
 
 router = APIRouter(prefix="/projects/{project_id}/documents", tags=["anonymization"])
@@ -47,4 +59,117 @@ def prepare_document_anonymization(
         ],
         status="prepared",
         note="Pseudonym assignments are prepared; the source document has not yet been rewritten.",
+    )
+
+
+@router.post(
+    "/{document_id}/anonymize-text",
+    response_model=AnonymizedTextResponse,
+)
+def anonymize_project_text_document(
+    project_id: UUID,
+    document_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("editor"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> AnonymizedTextResponse:
+    document = db.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    if PurePath(document.original_filename.lower()).suffix != ".txt":
+        raise HTTPException(
+            status_code=415,
+            detail="This first anonymized export supports TXT files only; CSV and XLSX exports are not enabled yet.",
+        )
+
+    existing_output = db.scalar(
+        select(DocumentArtifact).where(
+            DocumentArtifact.document_id == document_id,
+            DocumentArtifact.kind == ArtifactKind.ANONYMIZED_TEXT,
+        )
+    )
+    if existing_output is not None:
+        raise HTTPException(status_code=409, detail="An anonymized text artifact already exists")
+
+    text_artifact = db.scalar(
+        select(DocumentArtifact).where(
+            DocumentArtifact.document_id == document_id,
+            DocumentArtifact.kind == ArtifactKind.TEXT,
+        )
+    )
+    if text_artifact is None:
+        raise HTTPException(status_code=409, detail="Extract document text before anonymization")
+
+    try:
+        source_text = download_artifact(text_artifact.storage_key).decode("utf-8")
+        assignments = prepare_document_pseudonyms(db, project_id, document_id)
+        entities = list(
+            db.scalars(
+                select(Entity).where(
+                    Entity.document_id == document_id,
+                    Entity.status.in_([EntityStatus.ACCEPTED, EntityStatus.EDITED]),
+                )
+            ).all()
+        )
+        anonymized_text = render_anonymized_text(source_text, entities)
+        output_bytes = anonymized_text.encode("utf-8")
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=502, detail="Unable to prepare anonymized text") from None
+
+    now = datetime.now(timezone.utc)
+    input_hash = hashlib.sha256(
+        f"{text_artifact.checksum_sha256}:pseudonymized-text-v1".encode("utf-8")
+    ).hexdigest()
+    job = ProcessingJob(
+        document_id=document_id,
+        type=JobType.APPLY,
+        status=JobStatus.SUCCEEDED,
+        attempt=1,
+        progress=100,
+        stage="anonymized_text_created",
+        input_hash=input_hash,
+        profile_id=document.profile_id,
+        profile_version=document.profile_version,
+        created_by=membership.user_id,
+        started_at=now,
+        finished_at=now,
+    )
+    db.add(job)
+    db.flush()
+    filename = PurePath(document.original_filename).stem + ".anonymized.txt"
+    storage_key = f"projects/{project_id}/documents/{document_id}/artifacts/{filename}"
+    try:
+        upload_artifact(storage_key, output_bytes, "text/plain; charset=utf-8")
+        db.add(
+            DocumentArtifact(
+                document_id=document_id,
+                kind=ArtifactKind.ANONYMIZED_TEXT,
+                storage_key=storage_key,
+                checksum_sha256=hashlib.sha256(output_bytes).hexdigest(),
+                size_bytes=len(output_bytes),
+                job_id=job.id,
+            )
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Unable to save anonymized text artifact") from None
+
+    return AnonymizedTextResponse(
+        document_id=document_id,
+        status="anonymized",
+        artifact_kind=ArtifactKind.ANONYMIZED_TEXT.value,
+        filename=filename,
+        replaced_entity_count=len(assignments),
+        byte_count=len(output_bytes),
+        created_at=now,
     )
