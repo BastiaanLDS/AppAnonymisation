@@ -51,7 +51,19 @@ def extract_project_document(
         )
     )
     if existing_text is not None:
-        raise HTTPException(status_code=409, detail="Document text has already been extracted")
+        try:
+            existing_bytes = download_original(existing_text.storage_key)
+            existing_content = existing_bytes.decode("utf-8")
+        except Exception:
+            raise HTTPException(status_code=502, detail="Unable to read extracted document text") from None
+        return DocumentExtractionResponse(
+            document_id=document.id,
+            status="already_extracted",
+            character_count=len(existing_content),
+            byte_count=len(existing_bytes),
+            artifact_kind=ArtifactKind.TEXT.value,
+            extracted_at=existing_text.created_at,
+        )
 
     original = db.scalar(
         select(DocumentArtifact).where(
