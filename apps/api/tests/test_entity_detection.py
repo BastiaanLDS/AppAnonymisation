@@ -669,7 +669,7 @@ def test_fec_is_recognized_when_embedded_in_xlsx_sheet_extraction() -> None:
     assert detection._is_fec_text(text)
 
 
-@pytest.mark.parametrize("separator", ["\\t", ";", "|"])
+@pytest.mark.parametrize("separator", ["\t", ";", "|"])
 def test_fec_format_recognition_accepts_common_delimiters_and_sheet_metadata(separator) -> None:
     import app.services.entity_detection as detection
 
