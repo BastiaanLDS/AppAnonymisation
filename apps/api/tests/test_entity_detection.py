@@ -742,3 +742,50 @@ def test_balance_alternative_headers_exclude_financial_columns_only(monkeypatch)
     }
     assert all(text[item.start:item.end] == item.text for item in results)
 
+
+
+
+def test_fec_detects_person_names_in_entry_descriptions_and_reuses_all_occurrences(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    header = (
+        "JournalCode\tJournalLib\tEcritureNum\tEcritureDate\tCompteNum\tCompteLib\t"
+        "CompAuxNum\tCompAuxLib\tPieceRef\tPieceDate\tEcritureLib\tDebit\tCredit"
+    )
+    rows = [
+        "VE\tVentes\t1\t20260105\t411000\tClients\tCLI001\tSOCIETE_001\tFAC1\t20260105\tFacture client SOCIETE_001 - contact Sophie Martin\t100\t0",
+        "VE\tVentes\t2\t20260105\t706000\tPrestations\t\t\tFAC1\t20260105\tPrestation de conseil - dossier Sophie Martin\t0\t100",
+        "AC\tAchats\t3\t20260108\t401000\tFournisseurs\tFOU014\tSOCIETE_002\tF-8841\t20260108\tFacture SOCIETE_002 - interlocuteur Karim Benali\t0\t100",
+        "OD\tOD\t4\t20260131\t641100\tSalaires\t\t\tPAY1\t20260131\tPaie janvier - Claire Dubois - matricule EMP-0042\t100\t0",
+        "VE\tVentes\t5\t20260202\t706000\tPrestations\t\t\tFAC2\t20260202\tMission audit interne - Marc Petit\t0\t100",
+        "AC\tAchats\t6\t20260204\t622600\tHonoraires\t\t\tF-9920\t20260204\tHonoraires SOCIETE_004 - Me Elise Durand\t100\t0",
+        "OD\tOD\t7\t20260228\t641100\tSalaires\t\t\tPAY2\t20260228\tVirement salaire Julien Moreau\t100\t0",
+        "VE\tVentes\t8\t20260303\t706000\tPrestations\t\t\tFAC3\t20260303\tFacture client SOCIETE_005 - contact Nadia Laurent\t0\t100",
+        "BQ\tBanque\t9\t20260305\t512000\tBanque\t\t\tVIR1\t20260305\tVirement reçu de ALPHA CONSEIL SAS\t100\t0",
+        "BQ\tBanque\t10\t20260306\t512000\tBanque\t\t\tVIR2\t20260306\tVirement reçu de DELTA INDUSTRIE SAS\t100\t0",
+    ]
+    text = header + "\n" + "\n".join(rows) + "\n"
+    results = detection.detect_entities(text)
+    found = {(item.entity_type, item.text) for item in results}
+
+    for name in (
+        "Sophie Martin", "Karim Benali", "Claire Dubois", "Marc Petit",
+        "Elise Durand", "Julien Moreau", "Nadia Laurent",
+    ):
+        assert ("PERSON", name) in found
+    assert ("COMPANY_NAME", "ALPHA CONSEIL SAS") in found
+    assert ("COMPANY_NAME", "DELTA INDUSTRIE SAS") in found
+    assert ("EMPLOYEE_ID", "EMP-0042") in found
+    assert all(text[item.start:item.end] == item.text for item in results)
+
+
+def test_fec_employee_id_pattern_captures_identifier_without_label(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    text = "Matricule EMP-0042"
+    results = detection.detect_entities(text)
+    matches = [item for item in results if item.entity_type == "EMPLOYEE_ID"]
+    assert len(matches) == 1
+    assert matches[0].text == "EMP-0042"
