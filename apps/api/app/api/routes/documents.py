@@ -81,6 +81,35 @@ def _validate_content(extension: str, content: bytes) -> None:
             raise HTTPException(status_code=422, detail="Invalid CSV structure") from None
 
 
+@router.get("", response_model=list[UploadedDocumentResponse])
+def list_project_documents(
+    project_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("viewer"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[UploadedDocumentResponse]:
+    """List active documents in a project for its members."""
+    documents = db.scalars(
+        select(Document)
+        .where(
+            Document.project_id == project_id,
+            Document.deleted_at.is_(None),
+        )
+        .order_by(Document.created_at.desc(), Document.id)
+    ).all()
+    return [
+        UploadedDocumentResponse(
+            id=document.id,
+            original_filename=document.original_filename,
+            mime_type=document.mime_type,
+            size_bytes=document.size_bytes,
+            checksum_sha256=document.checksum_sha256,
+            status=document.status,
+            created_at=document.created_at,
+        )
+        for document in documents
+    ]
+
+
 @router.post(
     "/upload",
     response_model=BatchUploadResponse,
