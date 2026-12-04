@@ -487,8 +487,8 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                     # Accounting labels such as "FACTURE CLIENT" are not part
                     # of the legal name. Keep the span aligned to the company.
                     leading_context = re.match(
-                        r"(?i)^(?:(?:facture|paiement|virement)\\s+)?"
-                        r"(?:client|fournisseur)\\s+",
+                        r"(?i)^(?:(?:facture|paiement|virement)\s+)?"
+                        r"(?:client|fournisseur)\s+",
                         candidate,
                     )
                     if leading_context:
