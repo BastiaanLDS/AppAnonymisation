@@ -53,6 +53,16 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 const formatBytes = (n: number) => n < 1024 * 1024 ? (n / 1024).toFixed(0) + " Ko" : (n / 1024 / 1024).toFixed(1) + " Mo";
 const labels: Record<string, string> = { suggested: "À vérifier", accepted: "Validée", rejected: "Rejetée", edited: "Corrigée" };
+async function loadAllProjectEntities(projectId: string): Promise<Entity[]> {
+  const pageSize = 100;
+  const first = await api<EntityPage>("/projects/" + projectId + "/entities?limit=" + pageSize + "&offset=0");
+  const items = [...first.items];
+  for (let offset = pageSize; offset < first.total; offset += pageSize) {
+    const page = await api<EntityPage>("/projects/" + projectId + "/entities?limit=" + pageSize + "&offset=" + offset);
+    items.push(...page.items);
+  }
+  return items;
+}
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -86,12 +96,12 @@ function App() {
   }
   async function loadProject(p: Project) {
     setProject(p); setSelectedDocument("all"); setReviews({});
-    const [docs, entityPage, members] = await Promise.all([
+    const [docs, allEntities, members] = await Promise.all([
       api<Document[]>("/projects/" + p.id + "/documents"),
-      api<EntityPage>("/projects/" + p.id + "/entities?limit=100"),
+      loadAllProjectEntities(p.id),
       api<Array<{ user_id: string; role: string }>>("/projects/" + p.id + "/members"),
     ]);
-    setDocuments(docs); setEntities(entityPage.items);
+    setDocuments(docs); setEntities(allEntities);
     setCurrentRole(members.find(member => member.user_id === user?.id)?.role || "");
   }
   useEffect(() => {
@@ -125,8 +135,11 @@ function App() {
   }
   async function refreshProject() {
     if (!project) return;
-    const [docs, entityPage] = await Promise.all([api<Document[]>("/projects/" + project.id + "/documents"), api<EntityPage>("/projects/" + project.id + "/entities?limit=100")]);
-    setDocuments(docs); setEntities(entityPage.items);
+    const [docs, allEntities] = await Promise.all([
+      api<Document[]>("/projects/" + project.id + "/documents"),
+      loadAllProjectEntities(project.id),
+    ]);
+    setDocuments(docs); setEntities(allEntities);
   }
   async function uploadDocuments(event: React.FormEvent) {
     event.preventDefault(); if (!project || !files?.length) return;
