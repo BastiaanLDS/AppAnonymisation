@@ -754,7 +754,7 @@ def test_fec_detects_person_names_in_entry_descriptions_and_reuses_all_occurrenc
         "CompAuxNum\tCompAuxLib\tPieceRef\tPieceDate\tEcritureLib\tDebit\tCredit"
     )
     rows = [
-        "VE\tVentes\t1\t20260105\t411000\tClients\tCLI001\tSOCIETE_001\tFAC1\t20260105\tFacture client SOCIETE_001 - contact Sophie Martin\t100\t0",
+        "VE\tVentes\t1\t20260105\t411000\tClients\tCLI001\tALPHA CONSEIL SAS\tFAC1\t20260105\tFacture client ALPHA CONSEIL SAS - contact Sophie Martin\t100\t0",
         "VE\tVentes\t2\t20260105\t706000\tPrestations\t\t\tFAC1\t20260105\tPrestation de conseil - dossier Sophie Martin\t0\t100",
         "AC\tAchats\t3\t20260108\t401000\tFournisseurs\tFOU014\tSOCIETE_002\tF-8841\t20260108\tFacture SOCIETE_002 - interlocuteur Karim Benali\t0\t100",
         "OD\tOD\t4\t20260131\t641100\tSalaires\t\t\tPAY1\t20260131\tPaie janvier - Claire Dubois - matricule EMP-0042\t100\t0",
@@ -775,6 +775,7 @@ def test_fec_detects_person_names_in_entry_descriptions_and_reuses_all_occurrenc
     ):
         assert ("PERSON", name) in found
     assert ("COMPANY_NAME", "ALPHA CONSEIL SAS") in found
+    assert sum(1 for item in results if item.entity_type == "COMPANY_NAME" and item.text == "ALPHA CONSEIL SAS") == 2
     assert ("COMPANY_NAME", "DELTA INDUSTRIE SAS") in found
     assert ("EMPLOYEE_ID", "EMP-0042") in found
     assert all(text[item.start:item.end] == item.text for item in results)
