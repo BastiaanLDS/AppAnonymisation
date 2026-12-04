@@ -18,7 +18,7 @@ from app.models.processing_job import ProcessingJob
 from app.models.project_member import ProjectMember
 from app.schemas.extraction import DocumentExtractionResponse
 from app.services.document_extraction import extract_document_text
-from app.services.object_storage import download_original, upload_artifact
+from app.services.object_storage import download_artifact, download_original, upload_artifact
 
 router = APIRouter(prefix="/projects/{project_id}/documents", tags=["documents"])
 
@@ -52,7 +52,7 @@ def extract_project_document(
     )
     if existing_text is not None:
         try:
-            existing_bytes = download_original(existing_text.storage_key)
+            existing_bytes = download_artifact(existing_text.storage_key)
             existing_content = existing_bytes.decode("utf-8")
         except Exception:
             raise HTTPException(status_code=502, detail="Unable to read extracted document text") from None
