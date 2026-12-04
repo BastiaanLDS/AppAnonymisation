@@ -115,10 +115,10 @@ def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
         "journal", "journal code", "journal libelle", "code journal", "code jrnl",
         "numero", "numero de piece", "num piece", "piece", "reference piece",
         "n compte", "n° compte", "numero compte", "numero de compte general",
-        "reference", "ref", "mouvement", "libelle mouvement",
-        "intitule", "intitule du compte", "description", "description du compte",
-        "libelle", "libelle du compte",
-        "libelle ecriture", "libelle de l ecriture", "libelle compte",
+        "reference", "ref", "mouvement", "libelle mouvement", "mvt debit", "mvt credit",
+        # Descriptive columns are deliberately kept eligible for identity detection:
+        # they commonly contain customer, supplier, company or contact names.
+        # Only columns whose meaning is clearly structural or numeric are excluded.
         "nature", "solde", "solde debiteur", "solde crediteur",
         "debit", "credit", "montant", "montant debit", "montant credit",
         "total", "report", "report a", "report a nouveau",
@@ -343,11 +343,29 @@ def _valid_candidate(entity_type: str, value: str) -> bool:
 
 
 def _is_fec_text(text: str) -> bool:
-    """Identify a tab-separated French FEC from its mandatory column header."""
-    first_line = next((line for line in text.splitlines() if line.strip()), "").lstrip("\ufeff")
-    columns = {value.strip().casefold() for value in first_line.split("\t")}
-    required = {"journalcode", "ecriturenum", "ecrituredate", "comptenum", "ecriturelib", "debit", "credit"}
-    return required.issubset(columns)
+    """Identify a French FEC whether extracted from text, CSV or an XLSX sheet."""
+    required = {
+        "journalcode", "ecriturenum", "ecrituredate", "comptenum",
+        "ecriturelib", "debit", "credit",
+    }
+    for line in text.splitlines():
+        stripped = line.strip().lstrip("\\ufeff")
+        if not stripped or (stripped.startswith("[Feuille :") and stripped.endswith("]")):
+            continue
+        # Extraction normalizes delimited files to tabs, but accept common
+        # FEC separators too so direct text input is handled consistently.
+        separator = max(("\\t", "|", ";"), key=lambda item: stripped.count(item))
+        columns = {
+            unicodedata.normalize("NFKD", value.strip().casefold())
+            .encode("ascii", "ignore").decode("ascii")
+            for value in stripped.split(separator)
+        }
+        if required.issubset(columns):
+            return True
+        # The first non-sheet line is the table header. Do not classify a
+        # later narrative line as a FEC header.
+        return False
+    return False
 
 
 def _detect_fec_contextual_names(text: str) -> list[Detection]:
