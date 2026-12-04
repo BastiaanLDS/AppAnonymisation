@@ -133,11 +133,8 @@ def create_entity_review(
     now = datetime.now(timezone.utc)
 
     if payload.action in {"approve", "reject"}:
-        if entity.status != EntityStatus.SUGGESTED:
-            raise HTTPException(
-                status_code=409,
-                detail="Only suggested entities can be approved or rejected",
-            )
+        # Decisions can be changed later: a reviewer may correct an earlier
+        # approval or rejection without deleting the audit history.
         if payload.action == "approve":
             _verify_entity_matches_extracted_text(db, entity)
         entity.status = (
@@ -208,30 +205,12 @@ def apply_entity_correction(
         )
 
     if review.proposed_surface_text is not None:
+        # Keep surface_text and offsets anchored to the immutable extracted
+        # source. A correction is the corrected semantic/normalized value,
+        # not a replacement of the characters at the original source span.
+        # The CSV/XLSX renderers need the original span to locate the cell.
         _verify_entity_matches_extracted_text(db, entity)
-        text_artifact = db.scalar(
-            select(DocumentArtifact).where(
-                DocumentArtifact.document_id == entity.document_id,
-                DocumentArtifact.kind == ArtifactKind.TEXT,
-            )
-        )
-        try:
-            extracted_text = download_artifact(text_artifact.storage_key).decode("utf-8")
-        except Exception:
-            raise HTTPException(
-                status_code=502,
-                detail="Unable to verify the proposed correction against extracted text",
-            ) from None
-        if extracted_text[entity.char_start:entity.char_end] != review.proposed_surface_text:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "The proposed text does not match the document at the detected position. "
-                    "Reset detections, re-extract, and run detection again before reviewing."
-                ),
-            )
-        entity.surface_text = review.proposed_surface_text
-        entity.char_end = entity.char_start + len(review.proposed_surface_text)
+        entity.normalized_value = review.proposed_surface_text.strip()
     if review.proposed_entity_type is not None:
         entity.entity_type = review.proposed_entity_type
     if review.proposed_normalized_value is not None:
@@ -242,7 +221,10 @@ def apply_entity_correction(
         entity.replacement = review.proposed_replacement
 
     now = datetime.now(timezone.utc)
-    entity.status = EntityStatus.EDITED
+    # Applying a correction proposal is an accepted review decision. The
+    # entity remains eligible for anonymization, while its source span stays
+    # unchanged for safe CSV/XLSX replacement.
+    entity.status = EntityStatus.ACCEPTED
     entity.reviewed_by = membership.user_id
     entity.reviewed_at = now
     review.applied_by = membership.user_id
