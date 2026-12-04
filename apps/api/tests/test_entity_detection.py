@@ -727,8 +727,8 @@ def test_balance_alternative_headers_exclude_financial_columns_only() -> None:
         cursor += len(value) + 1
 
     # Account number and descriptive label stay available to semantic detection.
-    assert not detection._overlaps_ranges(*offsets[0], excluded)
-    assert not detection._overlaps_ranges(*offsets[1], excluded)
+    assert not detection._overlaps_ranges(offsets[0][0], offsets[0][1], excluded)
+    assert not detection._overlaps_ranges(offsets[1][0], offsets[1][1], excluded)
 
     # Movement, balance and prior-period amounts are structural financial data.
     for start, end in offsets[2:]:
