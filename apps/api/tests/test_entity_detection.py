@@ -694,9 +694,10 @@ def test_fec_format_recognition_does_not_match_a_later_narrative_line() -> None:
     )
     assert not detection._is_fec_text(text)
 
-def test_balance_alternative_headers_exclude_financial_columns_only() -> None:
+def test_balance_alternative_headers_exclude_financial_columns_only(monkeypatch) -> None:
     import app.services.entity_detection as detection
 
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
     headers = [
         "N° de compte",
         "Intitulé",
@@ -733,4 +734,11 @@ def test_balance_alternative_headers_exclude_financial_columns_only() -> None:
     # Movement, balance and prior-period amounts are structural financial data.
     for start, end in offsets[2:]:
         assert detection._overlaps_ranges(start, end, excluded)
+
+    # Validate the end-to-end detector, not only the column-range helper.
+    results = detection.detect_entities(text)
+    assert ("COMPANY_NAME", "ALPHA CONSEIL SAS") in {
+        (item.entity_type, item.text) for item in results
+    }
+    assert all(text[item.start:item.end] == item.text for item in results)
 
