@@ -1,6 +1,195 @@
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "./style.css";
 
-const root = document.getElementById("root");
-if (root) {
-  createRoot(root).render(null);
+type User = { id: string; email: string; full_name: string };
+type Project = { id: string; name: string; description: string | null; profile_id: string; status: string };
+type Profile = { id: string; name: string; description: string | null; confidence_threshold: number };
+type Document = { id: string; original_filename: string; mime_type: string; size_bytes: number; status: string; created_at: string };
+type Entity = { id: string; document_id: string; document_filename: string; surface_text: string; entity_type: string; confidence: number; status: string; char_start: number; char_end: number; strategy: string | null; replacement: string | null };
+type Review = { id: string; action: string; comment: string | null; proposed_surface_text: string | null; applied_at: string | null };
+type EntityPage = { items: Entity[]; total: number };
+
+const API = "/api";
+const getToken = () => sessionStorage.getItem("appanonym_access_token");
+async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  const token = getToken();
+  if (token) headers.set("Authorization", "Bearer " + token);
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const response = await fetch(API + path, { ...options, headers });
+  if (!response.ok) {
+    let message = "Erreur " + response.status;
+    try { const body = await response.json() as { detail?: string }; if (body.detail) message = body.detail; } catch { /* Non-JSON response. */ }
+    throw new Error(message);
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
 }
+const formatBytes = (n: number) => n < 1024 * 1024 ? (n / 1024).toFixed(0) + " Ko" : (n / 1024 / 1024).toFixed(1) + " Mo";
+const labels: Record<string, string> = { suggested: "À vérifier", accepted: "Validée", rejected: "Rejetée", edited: "Corrigée" };
+
+function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [project, setProject] = useState<Project | null>(null);
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [entities, setEntities] = useState<Entity[]>([]);
+  const [selectedDocument, setSelectedDocument] = useState("all");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+  const [profileId, setProfileId] = useState("");
+  const [files, setFiles] = useState<FileList | null>(null);
+  const [comment, setComment] = useState("");
+  const [corrections, setCorrections] = useState<Record<string, string>>({});
+  const [reviews, setReviews] = useState<Record<string, Review[]>>({});
+  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const visibleEntities = useMemo(() => selectedDocument === "all" ? entities : entities.filter(e => e.document_id === selectedDocument), [entities, selectedDocument]);
+
+  async function loadWorkspace() {
+    const [me, projectList, profileList] = await Promise.all([api<User>("/auth/me"), api<Project[]>("/projects"), api<Profile[]>("/profiles")]);
+    setUser(me); setProjects(projectList); setProfiles(profileList);
+    setProfileId(current => current || profileList[0]?.id || "");
+  }
+  async function loadProject(p: Project) {
+    setProject(p); setSelectedDocument("all"); setReviews({});
+    const [docs, entityPage] = await Promise.all([api<Document[]>("/projects/" + p.id + "/documents"), api<EntityPage>("/projects/" + p.id + "/entities?limit=100")]);
+    setDocuments(docs); setEntities(entityPage.items);
+  }
+  useEffect(() => {
+    if (!getToken()) return;
+    loadWorkspace().catch(() => { sessionStorage.removeItem("appanonym_access_token"); sessionStorage.removeItem("appanonym_refresh_token"); });
+  }, []);
+
+  async function login(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const tokens = await api<{ access_token: string; refresh_token: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      sessionStorage.setItem("appanonym_access_token", tokens.access_token);
+      sessionStorage.setItem("appanonym_refresh_token", tokens.refresh_token);
+      await loadWorkspace(); setPassword("");
+    } catch (e) { setError(e instanceof Error ? e.message : "Connexion impossible"); }
+    finally { setBusy(false); }
+  }
+  async function logout() {
+    const refresh = sessionStorage.getItem("appanonym_refresh_token");
+    try { if (refresh) await api("/auth/logout", { method: "POST", body: JSON.stringify({ refresh_token: refresh }) }); } catch { /* Local logout still proceeds. */ }
+    sessionStorage.clear(); setUser(null); setProject(null); setProjects([]); setDocuments([]); setEntities([]);
+  }
+  async function createProject(event: React.FormEvent) {
+    event.preventDefault(); if (!profileId) return;
+    setBusy(true); setError("");
+    try {
+      const p = await api<Project>("/projects", { method: "POST", body: JSON.stringify({ name: projectName, description: projectDescription || null, profile_id: profileId }) });
+      setProjects(current => [p, ...current]); setProjectName(""); setProjectDescription(""); await loadProject(p); setNotice("Projet créé.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Création impossible"); }
+    finally { setBusy(false); }
+  }
+  async function refreshProject() {
+    if (!project) return;
+    const [docs, entityPage] = await Promise.all([api<Document[]>("/projects/" + project.id + "/documents"), api<EntityPage>("/projects/" + project.id + "/entities?limit=100")]);
+    setDocuments(docs); setEntities(entityPage.items);
+  }
+  async function uploadDocuments(event: React.FormEvent) {
+    event.preventDefault(); if (!project || !files?.length) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const form = new FormData(); Array.from(files).forEach(file => form.append("files", file));
+      const result = await api<{ document_count: number }>("/projects/" + project.id + "/documents/upload", { method: "POST", body: form });
+      setNotice(result.document_count + " document(s) importé(s)."); setFiles(null);
+      const input = document.getElementById("file-input") as HTMLInputElement | null; if (input) input.value = "";
+      await refreshProject();
+    } catch (e) { setError(e instanceof Error ? e.message : "Import impossible"); }
+    finally { setBusy(false); }
+  }
+  async function runDocumentAction(doc: Document, action: "extract" | "detect") {
+    if (!project) return;
+    setBusyAction(doc.id + action); setError(""); setNotice("");
+    try {
+      await api("/projects/" + project.id + "/documents/" + doc.id + "/" + action, { method: "POST" });
+      setNotice(action === "extract" ? "Texte extrait." : "Détection terminée."); await refreshProject();
+    } catch (e) { setError(e instanceof Error ? e.message : "Traitement impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function reviewEntity(entity: Entity, action: "approve" | "reject" | "comment" | "propose_correction") {
+    if (!project) return;
+    const proposed = corrections[entity.id]?.trim();
+    if (action === "propose_correction" && !proposed) { setError("Saisissez la correction proposée."); return; }
+    setBusyAction(entity.id + action); setError(""); setNotice("");
+    try {
+      await api("/projects/" + project.id + "/entities/" + entity.id + "/reviews", {
+        method: "POST", body: JSON.stringify({ action, comment: comment.trim() || null, ...(action === "propose_correction" ? { proposed_surface_text: proposed } : {}) }),
+      });
+      setComment(""); setCorrections(current => ({ ...current, [entity.id]: "" }));
+      setNotice(action === "approve" ? "Entité validée." : action === "reject" ? "Entité rejetée." : action === "comment" ? "Commentaire ajouté." : "Correction proposée.");
+      await refreshProject();
+    } catch (e) { setError(e instanceof Error ? e.message : "Action impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function loadReviews(entity: Entity) {
+    if (!project) return;
+    try { const result = await api<Review[]>("/projects/" + project.id + "/entities/" + entity.id + "/reviews"); setReviews(current => ({ ...current, [entity.id]: result })); }
+    catch (e) { setError(e instanceof Error ? e.message : "Chargement des avis impossible"); }
+  }
+  async function applyCorrection(entity: Entity, review: Review) {
+    if (!project) return;
+    setBusyAction(review.id); setError("");
+    try {
+      await api("/projects/" + project.id + "/entities/" + entity.id + "/reviews/" + review.id + "/apply", { method: "POST" });
+      setNotice("Correction appliquée."); await refreshProject(); await loadReviews(entity);
+    } catch (e) { setError(e instanceof Error ? e.message : "Application impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function anonymize(doc: Document) {
+    if (!project) return;
+    setBusyAction(doc.id + "anonymize"); setError(""); setNotice("");
+    const ext = doc.original_filename.toLowerCase().split(".").pop();
+    const kind = ext === "xlsx" ? "xlsx" : ext === "csv" ? "csv" : "text";
+    try {
+      await api("/projects/" + project.id + "/documents/" + doc.id + "/prepare-anonymization", { method: "POST" });
+      await api("/projects/" + project.id + "/documents/" + doc.id + "/anonymize-" + kind, { method: "POST" });
+      const endpoint = kind === "xlsx" ? "anonymized-xlsx" : kind === "csv" ? "anonymized-csv" : "anonymized-text";
+      const token = getToken();
+      const response = await fetch(API + "/projects/" + project.id + "/documents/" + doc.id + "/" + endpoint, { headers: token ? { Authorization: "Bearer " + token } : {} });
+      if (!response.ok) throw new Error("Export impossible (HTTP " + response.status + ")");
+      const blob = await response.blob(); const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = doc.original_filename.replace(/(\.[^.]+)$/, ".anonymized$1");
+      document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+      setNotice("Document anonymisé et téléchargé.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Anonymisation impossible"); }
+    finally { setBusyAction(""); }
+  }
+
+  if (!user) return <div className="login-shell"><div className="login-card"><div className="brand-mark">A</div><div className="eyebrow">PROTECTION DES DONNÉES</div><h1>App<span>Anonym</span></h1><p className="muted">Anonymisez vos documents en gardant le contrôle.</p><form onSubmit={login} className="stack"><label>Adresse e-mail<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@entreprise.fr" /></label><label>Mot de passe<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>{error && <div className="alert error">{error}</div>}<button disabled={busy}>{busy ? "Connexion…" : "Se connecter"} <span>→</span></button></form><div className="login-foot">Accès sécurisé à votre espace de travail</div></div></div>;
+
+  return <div className="app-shell">
+    <aside className="sidebar"><div className="brand"><div className="brand-mark small">A</div><strong>App<span>Anonym</span></strong></div><div className="side-label">ESPACE DE TRAVAIL</div><button className="side-link active">▦ <span>Mes projets</span></button><div className="side-bottom"><div className="avatar">{user.full_name.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{user.full_name}</strong><small>{user.email}</small></div><button className="icon-button" title="Déconnexion" onClick={logout}>↗</button></div></aside>
+    <main className="main-area"><header className="topbar"><div><div className="eyebrow">PLATEFORME D'ANONYMISATION</div><h1>{project ? project.name : "Bonjour, " + user.full_name.split(" ")[0]}</h1></div><div className="top-actions"><span className="secure-dot">● Environnement sécurisé</span>{project && <button className="secondary" onClick={() => { setProject(null); setDocuments([]); setEntities([]); }}>Tous les projets</button>}</div></header>
+      <div className="content">
+        {error && <div className="alert error">{error}<button onClick={() => setError("")}>×</button></div>}
+        {notice && <div className="alert success">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+        {!project ? <><section className="section-heading"><div><h2>Vos projets</h2><p className="muted">Retrouvez vos espaces et vos documents.</p></div><span className="count-pill">{projects.length} projet(s)</span></section>
+          <div className="project-grid">{projects.map(p => <button className="project-card" key={p.id} onClick={() => loadProject(p).catch(e => setError(e.message))}><div className="project-icon">▤</div><div className="project-card-title">{p.name}</div><p>{p.description || "Aucune description"}</p><div className="project-card-foot"><span>Ouvrir le projet</span><b>→</b></div></button>)}</div>
+          <section className="panel create-panel"><div className="panel-heading"><div><h3>Créer un projet</h3><p className="muted">Un espace dédié à un dossier ou à un client.</p></div><span className="orange-symbol">＋</span></div><form onSubmit={createProject} className="create-form"><label>Nom du projet<input required value={projectName} onChange={e => setProjectName(e.target.value)} placeholder="Ex. Dossier comptable 2026" /></label><label>Profil d'anonymisation<select required value={profileId} onChange={e => setProfileId(e.target.value)}>{profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label className="wide">Description (facultatif)<input value={projectDescription} onChange={e => setProjectDescription(e.target.value)} placeholder="Contexte du projet" /></label><div className="wide form-end"><button disabled={busy || !profileId}>{busy ? "Création…" : "Créer le projet"} →</button></div></form></section>
+        </> : <>
+          <section className="stats-row"><div className="stat-card"><span>DOCUMENTS</span><strong>{documents.length}</strong><small>Dans ce projet</small></div><div className="stat-card"><span>ENTITÉS DÉTECTÉES</span><strong>{entities.length}</strong><small>À contrôler et traiter</small></div><div className="stat-card"><span>À VÉRIFIER</span><strong>{entities.filter(e => e.status === "suggested").length}</strong><small>En attente de revue</small></div><div className="stat-card"><span>VALIDÉES</span><strong>{entities.filter(e => ["accepted", "edited"].includes(e.status)).length}</strong><small>Prêtes à anonymiser</small></div></section>
+          <section className="panel"><div className="panel-heading"><div><h3>Importer des documents</h3><p className="muted">Formats acceptés : XLSX, CSV et TXT · 50 Mo maximum par fichier.</p></div><span className="orange-symbol">⇧</span></div><form className="upload-row" onSubmit={uploadDocuments}><input id="file-input" type="file" accept=".xlsx,.csv,.txt" multiple onChange={e => setFiles(e.target.files)} /><button disabled={busy || !files?.length}>{busy ? "Import…" : "Importer les fichiers"} →</button></form></section>
+          <section className="panel"><div className="panel-heading"><div><h3>Documents du projet</h3><p className="muted">Extraction, détection et export anonymisé.</p></div><button className="secondary" onClick={() => refreshProject().catch(e => setError(e.message))}>↻ Actualiser</button></div>
+            {documents.length === 0 ? <div className="empty-state"><div>▤</div><strong>Aucun document pour le moment</strong><p>Importez un fichier pour commencer le traitement.</p></div> : <div className="table-wrap"><table><thead><tr><th>DOCUMENT</th><th>TAILLE</th><th>STATUT</th><th>TRAITEMENT</th></tr></thead><tbody>{documents.map(doc => <tr key={doc.id}><td><strong>{doc.original_filename}</strong><small>{new Date(doc.created_at).toLocaleString("fr-FR")}</small></td><td>{formatBytes(doc.size_bytes)}</td><td><span className="status">{doc.status}</span></td><td><div className="action-group"><button className="mini" disabled={!!busyAction} onClick={() => runDocumentAction(doc, "extract")}>Extraire</button><button className="mini" disabled={!!busyAction} onClick={() => runDocumentAction(doc, "detect")}>Détecter</button><button className="mini primary-mini" disabled={!!busyAction || !entities.some(e => e.document_id === doc.id && ["accepted", "edited"].includes(e.status))} onClick={() => anonymize(doc)}>{busyAction === doc.id + "anonymize" ? "Export…" : "Anonymiser ↓"}</button></div></td></tr>)}</tbody></table></div>}
+          </section>
+          <section className="panel"><div className="panel-heading review-heading"><div><h3>Revue des entités</h3><p className="muted">Validez, rejetez ou proposez une correction avant l'export.</p></div><select value={selectedDocument} onChange={e => setSelectedDocument(e.target.value)}><option value="all">Tous les documents</option>{documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}</select></div>
+            {visibleEntities.length === 0 ? <div className="empty-state"><div>◎</div><strong>Aucune entité détectée</strong><p>Lancez l'extraction puis la détection depuis la liste des documents.</p></div> : <div className="entity-list">{visibleEntities.map(entity => <article className="entity-row" key={entity.id}><div className="entity-main"><div className="entity-name">{entity.surface_text}</div><div className="entity-meta"><span>{entity.entity_type}</span><span>{entity.document_filename}</span><span>Confiance : {Math.round(entity.confidence * 100)} %</span></div></div><span className={"entity-status " + entity.status}>{labels[entity.status] || entity.status}</span><div className="entity-actions">{entity.status === "suggested" && <><button className="mini approve" disabled={!!busyAction} onClick={() => reviewEntity(entity, "approve")}>✓ Valider</button><button className="mini reject" disabled={!!busyAction} onClick={() => reviewEntity(entity, "reject")}>Rejeter</button><input aria-label="Correction proposée" className="correction-input" placeholder="Correction…" value={corrections[entity.id] || ""} onChange={e => setCorrections(current => ({ ...current, [entity.id]: e.target.value }))} /><button className="mini" disabled={!!busyAction} onClick={() => reviewEntity(entity, "propose_correction")}>Proposer</button></>}</div><div className="review-tools"><input placeholder="Commentaire (facultatif)" value={comment} onChange={e => setComment(e.target.value)} /><button className="text-button" onClick={() => reviewEntity(entity, "comment")}>Ajouter un commentaire</button><button className="text-button" onClick={() => loadReviews(entity)}>Historique des avis</button></div>{reviews[entity.id]?.map(r => <div className="review-note" key={r.id}><b>{r.action}</b>{r.comment && <span> — {r.comment}</span>}{r.proposed_surface_text && <span> — Proposition : {r.proposed_surface_text}</span>}{r.action === "propose_correction" && !r.applied_at && <button className="mini" disabled={!!busyAction} onClick={() => applyCorrection(entity, r)}>Appliquer la correction</button>}</div>)}</article>)}</div>}
+          </section>
+        </>}
+      </div>
+    </main>
+  </div>;
+}
+
+createRoot(document.getElementById("root")!).render(<App />);
