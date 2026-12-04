@@ -516,7 +516,7 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             if recognizer in {"company_context_regex", "company_legal_form_regex"}:
                 # Remove customer/supplier labels from captured company names.
                 nested_context = re.search(
-                    r"(?i)\\b(?:fournisseur|client)\\b\\s*[:：]?\\s*",
+                    r"(?i)\b(?:fournisseur|client)\b\s*[:：]?\s*",
                     candidate,
                 )
                 if nested_context:
