@@ -572,6 +572,7 @@ def test_fec_contextual_names_are_detected_when_values_are_uppercase(monkeypatch
 
     assert ("PERSON", "BASTIAAN") in values
     assert ("COMPANY_NAME", "YOUTRUST SAS") in values
+    assert not any(item.entity_type == "COMPANY_NAME" and item.text == "FACTURE CLIENT YOUTRUST SAS" for item in results)
     assert ("COMPANY_NAME", "GROUPE SANTE BOURGOGNE") in values
     assert ("COMPANY_NAME", "CHU DIJON BOURGOGNE") in values
     assert not any(
@@ -775,7 +776,7 @@ def test_fec_detects_person_names_in_entry_descriptions_and_reuses_all_occurrenc
     ):
         assert ("PERSON", name) in found
     assert ("COMPANY_NAME", "ALPHA CONSEIL SAS") in found
-    assert sum(1 for item in results if item.entity_type == "COMPANY_NAME" and item.text == "ALPHA CONSEIL SAS") == 2
+    assert sum(1 for item in results if item.entity_type == "COMPANY_NAME" and item.text == "ALPHA CONSEIL SAS") == 3
     assert ("COMPANY_NAME", "DELTA INDUSTRIE SAS") in found
     assert ("EMPLOYEE_ID", "EMP-0042") in found
     assert all(text[item.start:item.end] == item.text for item in results)
