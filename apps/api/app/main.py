@@ -13,7 +13,7 @@ from app.api.routes.document_detection import router as document_detection_route
 from app.api.routes.document_anonymization import router as document_anonymization_router
 from app.db.session import SessionLocal
 
-app = FastAPI(title="AppAnonym API")
+app = FastAPI(title="AppAnonym API", version="1.0.0")
 app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(project_invitations_router)
