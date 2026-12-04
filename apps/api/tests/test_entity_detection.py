@@ -679,7 +679,7 @@ def test_fec_format_recognition_accepts_common_delimiters_and_sheet_metadata(sep
         "PieceRef", "PieceDate", "EcritureLib", "Debit", "Credit",
         "EcritureLet", "DateLet", "ValidDate", "Montantdevise", "Idevise",
     ])
-    text = "[Feuille : Export comptable]\\n\\ufeff" + header + "\\n"
+    text = "[Feuille : Export comptable]\n\ufeff" + header + "\n"
     assert detection._is_fec_text(text)
 
 
@@ -687,7 +687,7 @@ def test_fec_format_recognition_does_not_match_a_later_narrative_line() -> None:
     import app.services.entity_detection as detection
 
     text = (
-        "Export comptable du 04/12/2026\\n"
+        "Export comptable du 04/12/2026\n"
         "JournalCode;JournalLib;EcritureNum;EcritureDate;CompteNum;"
         "CompteLib;CompAuxNum;CompAuxLib;PieceRef;PieceDate;EcritureLib;"
         "Debit;Credit"
