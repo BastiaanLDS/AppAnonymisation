@@ -163,7 +163,7 @@ function App() {
     finally { setBusyAction(""); }
   }
   async function resetDetections(doc: Document) {
-    if (!project) return;
+    if (!project || !window.confirm("Supprimer les détections, commentaires et propositions de correction de ce document ? Le fichier original sera conservé.")) return;
     setBusyAction(doc.id + "reset"); setError(""); setNotice("");
     try {
       await api("/projects/" + project.id + "/documents/" + doc.id + "/detections", { method: "DELETE" });
