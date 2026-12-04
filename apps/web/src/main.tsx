@@ -17,7 +17,32 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   if (token) headers.set("Authorization", "Bearer " + token);
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const response = await fetch(API + path, { ...options, headers });
+  let response = await fetch(API + path, { ...options, headers });
+  if (response.status === 401 && !["/auth/login", "/auth/refresh", "/auth/logout"].includes(path)) {
+    const refresh = sessionStorage.getItem("appanonym_refresh_token");
+    if (refresh) {
+      try {
+        const renewed = await fetch(API + "/auth/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refresh }),
+        });
+        if (renewed.ok) {
+          const tokens = await renewed.json() as { access_token: string; refresh_token: string };
+          sessionStorage.setItem("appanonym_access_token", tokens.access_token);
+          sessionStorage.setItem("appanonym_refresh_token", tokens.refresh_token);
+          headers.set("Authorization", "Bearer " + tokens.access_token);
+          response = await fetch(API + path, { ...options, headers });
+        } else {
+          sessionStorage.removeItem("appanonym_access_token");
+          sessionStorage.removeItem("appanonym_refresh_token");
+        }
+      } catch {
+        sessionStorage.removeItem("appanonym_access_token");
+        sessionStorage.removeItem("appanonym_refresh_token");
+      }
+    }
+  }
   if (!response.ok) {
     let message = "Erreur " + response.status;
     try { const body = await response.json() as { detail?: string }; if (body.detail) message = body.detail; } catch { /* Non-JSON response. */ }
@@ -34,6 +59,7 @@ function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [project, setProject] = useState<Project | null>(null);
+  const [currentRole, setCurrentRole] = useState("");
   const [documents, setDocuments] = useState<Document[]>([]);
   const [entities, setEntities] = useState<Entity[]>([]);
   const [selectedDocument, setSelectedDocument] = useState("all");
@@ -59,8 +85,13 @@ function App() {
   }
   async function loadProject(p: Project) {
     setProject(p); setSelectedDocument("all"); setReviews({});
-    const [docs, entityPage] = await Promise.all([api<Document[]>("/projects/" + p.id + "/documents"), api<EntityPage>("/projects/" + p.id + "/entities?limit=100")]);
+    const [docs, entityPage, members] = await Promise.all([
+      api<Document[]>("/projects/" + p.id + "/documents"),
+      api<EntityPage>("/projects/" + p.id + "/entities?limit=100"),
+      api<Array<{ user_id: string; role: string }>>("/projects/" + p.id + "/members"),
+    ]);
     setDocuments(docs); setEntities(entityPage.items);
+    setCurrentRole(members.find(member => member.user_id === user?.id)?.role || "");
   }
   useEffect(() => {
     if (!getToken()) return;
@@ -184,7 +215,7 @@ function App() {
             {documents.length === 0 ? <div className="empty-state"><div>▤</div><strong>Aucun document pour le moment</strong><p>Importez un fichier pour commencer le traitement.</p></div> : <div className="table-wrap"><table><thead><tr><th>DOCUMENT</th><th>TAILLE</th><th>STATUT</th><th>TRAITEMENT</th></tr></thead><tbody>{documents.map(doc => <tr key={doc.id}><td><strong>{doc.original_filename}</strong><small>{new Date(doc.created_at).toLocaleString("fr-FR")}</small></td><td>{formatBytes(doc.size_bytes)}</td><td><span className="status">{doc.status}</span></td><td><div className="action-group"><button className="mini" disabled={!!busyAction} onClick={() => runDocumentAction(doc, "extract")}>Extraire</button><button className="mini" disabled={!!busyAction} onClick={() => runDocumentAction(doc, "detect")}>Détecter</button><button className="mini primary-mini" disabled={!!busyAction || !entities.some(e => e.document_id === doc.id && ["accepted", "edited"].includes(e.status))} onClick={() => anonymize(doc)}>{busyAction === doc.id + "anonymize" ? "Export…" : "Anonymiser ↓"}</button></div></td></tr>)}</tbody></table></div>}
           </section>
           <section className="panel"><div className="panel-heading review-heading"><div><h3>Revue des entités</h3><p className="muted">Validez, rejetez ou proposez une correction avant l'export.</p></div><select value={selectedDocument} onChange={e => setSelectedDocument(e.target.value)}><option value="all">Tous les documents</option>{documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}</select></div>
-            {visibleEntities.length === 0 ? <div className="empty-state"><div>◎</div><strong>Aucune entité détectée</strong><p>Lancez l'extraction puis la détection depuis la liste des documents.</p></div> : <div className="entity-list">{visibleEntities.map(entity => <article className="entity-row" key={entity.id}><div className="entity-main"><div className="entity-name">{entity.surface_text}</div><div className="entity-meta"><span>{entity.entity_type}</span><span>{entity.document_filename}</span><span>Confiance : {Math.round(entity.confidence * 100)} %</span></div></div><span className={"entity-status " + entity.status}>{labels[entity.status] || entity.status}</span><div className="entity-actions">{entity.status === "suggested" && <><button className="mini approve" disabled={!!busyAction} onClick={() => reviewEntity(entity, "approve")}>✓ Valider</button><button className="mini reject" disabled={!!busyAction} onClick={() => reviewEntity(entity, "reject")}>Rejeter</button><input aria-label="Correction proposée" className="correction-input" placeholder="Correction…" value={corrections[entity.id] || ""} onChange={e => setCorrections(current => ({ ...current, [entity.id]: e.target.value }))} /><button className="mini" disabled={!!busyAction} onClick={() => reviewEntity(entity, "propose_correction")}>Proposer</button></>}</div><div className="review-tools"><input placeholder="Commentaire (facultatif)" value={comment} onChange={e => setComment(e.target.value)} /><button className="text-button" onClick={() => reviewEntity(entity, "comment")}>Ajouter un commentaire</button><button className="text-button" onClick={() => loadReviews(entity)}>Historique des avis</button></div>{reviews[entity.id]?.map(r => <div className="review-note" key={r.id}><b>{r.action}</b>{r.comment && <span> — {r.comment}</span>}{r.proposed_surface_text && <span> — Proposition : {r.proposed_surface_text}</span>}{r.action === "propose_correction" && !r.applied_at && <button className="mini" disabled={!!busyAction} onClick={() => applyCorrection(entity, r)}>Appliquer la correction</button>}</div>)}</article>)}</div>}
+            {visibleEntities.length === 0 ? <div className="empty-state"><div>◎</div><strong>Aucune entité détectée</strong><p>Lancez l'extraction puis la détection depuis la liste des documents.</p></div> : <div className="entity-list">{visibleEntities.map(entity => <article className="entity-row" key={entity.id}><div className="entity-main"><div className="entity-name">{entity.surface_text}</div><div className="entity-meta"><span>{entity.entity_type}</span><span>{entity.document_filename}</span><span>Confiance : {Math.round(entity.confidence * 100)} %</span></div></div><span className={"entity-status " + entity.status}>{labels[entity.status] || entity.status}</span><div className="entity-actions">{entity.status === "suggested" && <><button className="mini approve" disabled={!!busyAction} onClick={() => reviewEntity(entity, "approve")}>✓ Valider</button><button className="mini reject" disabled={!!busyAction} onClick={() => reviewEntity(entity, "reject")}>Rejeter</button><input aria-label="Correction proposée" className="correction-input" placeholder="Correction…" value={corrections[entity.id] || ""} onChange={e => setCorrections(current => ({ ...current, [entity.id]: e.target.value }))} /><button className="mini" disabled={!!busyAction} onClick={() => reviewEntity(entity, "propose_correction")}>Proposer</button></>}</div><div className="review-tools"><input placeholder="Commentaire (facultatif)" value={comment} onChange={e => setComment(e.target.value)} /><button className="text-button" onClick={() => reviewEntity(entity, "comment")}>Ajouter un commentaire</button><button className="text-button" onClick={() => loadReviews(entity)}>Historique des avis</button></div>{reviews[entity.id]?.map(r => <div className="review-note" key={r.id}><b>{r.action}</b>{r.comment && <span> — {r.comment}</span>}{r.proposed_surface_text && <span> — Proposition : {r.proposed_surface_text}</span>}{r.action === "propose_correction" && !r.applied_at && ["owner", "admin", "editor"].includes(currentRole) && <button className="mini" disabled={!!busyAction} onClick={() => applyCorrection(entity, r)}>Appliquer la correction</button>}</div>)}</article>)}</div>}
           </section>
         </>}
       </div>
