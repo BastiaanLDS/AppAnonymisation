@@ -265,7 +265,18 @@ def _detect_with_french_ner(text: str) -> list[Detection]:
                 raw_text = raw_text[person_match.end():].strip()
                 leading += person_match.end()
             normalized_text = " ".join(raw_text.casefold().split()).strip(" :;,.")
-            if entity_type is None or not normalized_text or normalized_text in non_entity_labels:
+            accounting_description = re.compile(
+                r"(?i)^(?:fournitures(?: de bureau)?|prestations?(?: de conseil)?|"
+                r"r[eè]glement fournitures|achat de mat[eé]riel|op[eé]rations diverses|"
+                r"honoraires|banque|capital|associ[eé]|cotisations(?: sociales)?|"
+                r"r[eè]mun[eé]ration(?: mensuelle)?|tva collect[eé]e)$"
+            )
+            if (
+                entity_type is None
+                or not normalized_text
+                or normalized_text in non_entity_labels
+                or accounting_description.fullmatch(raw_text)
+            ):
                 continue
             if entity_type == "LOCATION":
                 continue
@@ -351,12 +362,12 @@ def _is_fec_text(text: str) -> bool:
         "ecriturelib", "debit", "credit",
     }
     for line in text.splitlines():
-        stripped = line.strip().lstrip("\\ufeff")
+        stripped = line.strip().lstrip("\ufeff")
         if not stripped or (stripped.startswith("[Feuille :") and stripped.endswith("]")):
             continue
         # Extraction normalizes delimited files to tabs, but accept common
         # FEC separators too so direct text input is handled consistently.
-        separator = max(("\\t", "|", ";"), key=lambda item: stripped.count(item))
+        separator = max(("\t", "|", ";"), key=lambda item: stripped.count(item))
         columns = {
             unicodedata.normalize("NFKD", value.strip().casefold())
             .encode("ascii", "ignore").decode("ascii")
@@ -413,9 +424,13 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
     lines = text.splitlines(keepends=True)
     header_skipped = False
     for line in lines:
+        stripped_line = line.strip()
+        if stripped_line.startswith("[Feuille :") and stripped_line.endswith("]"):
+            offset += len(line)
+            continue
         if not header_skipped:
             offset += len(line)
-            if line.strip():
+            if stripped_line:
                 header_skipped = True
             continue
         row = line.rstrip("\r\n").split("\t")
