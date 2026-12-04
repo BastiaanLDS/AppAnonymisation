@@ -28,3 +28,9 @@ jobs:
         run: npm install
       - name: Type-check and build frontend
         run: npm run build
+      - name: Build production web container
+        working-directory: .
+        run: docker build -f apps/web/Dockerfile -t appanonym-web:ci .
+      - name: Validate Compose stack
+        working-directory: .
+        run: docker compose config --quiet
