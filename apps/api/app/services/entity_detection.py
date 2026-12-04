@@ -410,12 +410,13 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"(?:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\b)"
     )
     company_suffix_without_context = re.compile(
-        r"(?i)\b([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
+        r"\b([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*"
         r"(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4}\s+"
         r"(?:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\b)"
     )
     person_in_description = re.compile(
-        r"(?i)(?:^|[-–:]\s*)(?:M(?:me|lle|r)?\.?\s+|Me\s+)?("
+        r"(?:^|[-–:]\s*)(?!(?:contact|interlocuteur|dossier|paie|salaire|honoraires|mission)\b)"
+        r"(?:M(?:me|lle|r)?\.?\s+|Me\s+)?("
         r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}\s+"
         r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30})\b"
     )
