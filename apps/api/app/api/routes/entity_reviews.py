@@ -52,6 +52,40 @@ def _get_project_entity(
     return entity
 
 
+def _verify_entity_matches_extracted_text(db: Session, entity: Entity) -> None:
+    text_artifact = db.scalar(
+        select(DocumentArtifact).where(
+            DocumentArtifact.document_id == entity.document_id,
+            DocumentArtifact.kind == ArtifactKind.TEXT,
+        )
+    )
+    if text_artifact is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Extracted document text is unavailable; extract the document again before reviewing",
+        )
+    try:
+        extracted_text = download_artifact(text_artifact.storage_key).decode("utf-8")
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to verify the entity against extracted document text",
+        ) from None
+    if (
+        entity.char_start < 0
+        or entity.char_end <= entity.char_start
+        or entity.char_end > len(extracted_text)
+        or extracted_text[entity.char_start:entity.char_end] != entity.surface_text
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Entity {entity.id} no longer matches the extracted text. "
+                "Reset detections, re-extract the document, and run detection again."
+            ),
+        )
+
+
 def _entity_response(entity: Entity) -> EntityReviewEntityResponse:
     return EntityReviewEntityResponse(
         id=entity.id,
@@ -104,6 +138,8 @@ def create_entity_review(
                 status_code=409,
                 detail="Only suggested entities can be approved or rejected",
             )
+        if payload.action == "approve":
+            _verify_entity_matches_extracted_text(db, entity)
         entity.status = (
             EntityStatus.ACCEPTED
             if payload.action == "approve"
@@ -172,17 +208,13 @@ def apply_entity_correction(
         )
 
     if review.proposed_surface_text is not None:
+        _verify_entity_matches_extracted_text(db, entity)
         text_artifact = db.scalar(
             select(DocumentArtifact).where(
                 DocumentArtifact.document_id == entity.document_id,
                 DocumentArtifact.kind == ArtifactKind.TEXT,
             )
         )
-        if text_artifact is None:
-            raise HTTPException(
-                status_code=409,
-                detail="Extracted document text is unavailable; re-extract and review the document",
-            )
         try:
             extracted_text = download_artifact(text_artifact.storage_key).decode("utf-8")
         except Exception:
@@ -190,12 +222,7 @@ def apply_entity_correction(
                 status_code=502,
                 detail="Unable to verify the proposed correction against extracted text",
             ) from None
-        if (
-            entity.char_start < 0
-            or entity.char_end <= entity.char_start
-            or entity.char_end > len(extracted_text)
-            or extracted_text[entity.char_start:entity.char_end] != review.proposed_surface_text
-        ):
+        if extracted_text[entity.char_start:entity.char_end] != review.proposed_surface_text:
             raise HTTPException(
                 status_code=409,
                 detail=(
