@@ -14,6 +14,8 @@ on:
 jobs:
   web-build:
     runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: ci-only-secret-not-used-outside-tests-1234567890
     defaults:
       run:
         working-directory: apps/web
