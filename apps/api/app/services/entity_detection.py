@@ -33,6 +33,7 @@ PATTERNS = (
     ("PERSON", re.compile(r"(?i)\b(?:M(?:onsieur)?|Mme?|Madame)\.?\s+([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+(?:[ -][A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]+){0,2})"), 0.90, "courtesy_title_name_regex"),
     ("PERSON", re.compile(r"\b[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}[ ]+[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}\b"), 0.72, "unlabelled_full_name_heuristic"),
     ("PHONE_NUMBER", re.compile(r"(?<!\w)(?:\+33[ .-]?|0)[1-9](?:[ .-]?\d{2}){4}(?!\w)"), 0.95, "phone_fr_regex"),
+    ("EMPLOYEE_ID", re.compile(r"(?i)\bmatricule\s*[:#-]?\s*([A-Z][A-Z0-9/_-]{2,})\b"), 0.99, "employee_id_context_regex"),
 )
 
 
@@ -413,6 +414,18 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
         r"(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ0-9&'’.-]*){0,4}\s+"
         r"(?:SASU?|SARL|EURL|SA|SNC|SCI|SCOP|SELARL|SELAS)\b)"
     )
+    person_in_description = re.compile(
+        r"(?i)(?:^|[-–:]\s*)(?:M(?:me|lle|r)?\.?\s+|Me\s+)?("
+        r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}\s+"
+        r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30})\b"
+    )
+    person_context_in_description = re.compile(
+        r"(?i)\b(?:contact|interlocuteur|dossier|salari[ée](?:e)?|"
+        r"paie|salaire|virement\s+salaire|honoraires|mission)\s*"
+        r"[:：-]?\s*(?:M(?:me|lle|r)?\.?\s+|Me\s+)?("
+        r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30}\s+"
+        r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'-]{1,30})\b"
+    )
     person_single_context = re.compile(
         r"(?i)\b(?:g[eé]rant(?:e)?)\s+([A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'-]{1,30})\b"
     )
@@ -464,9 +477,9 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                             confidence=item.confidence,
                             recognizer=item.recognizer,
                         ))
-            if column_index == 7:
-                # CompAuxLib is already a third-party name field; legal-form
-                # suffixes are meaningful even without a "Client" prefix.
+            if column_index in (7, 10):
+                # Third-party and entry labels may both contain legal company names.
+                # Scan every occurrence so repeated references reuse one project pseudonym.
                 for match in company_suffix_without_context.finditer(value):
                     start, end = match.span(1)
                     detections.append(Detection(
@@ -477,7 +490,7 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                         confidence=0.93,
                         recognizer="fec_company_legal_suffix_without_context_regex",
                     ))
-            for pattern, entity_type, recognizer, confidence in (
+            fec_patterns = [
                 (person_context, "PERSON", "fec_person_context_regex", 0.90),
                 (person_single_context, "PERSON", "fec_person_single_context_regex", 0.88),
                 (company_prefix, "COMPANY_NAME", "fec_company_legal_form_regex", 0.93),
@@ -486,7 +499,13 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                 (company_invoice_context, "COMPANY_NAME", "fec_company_invoice_context_regex", 0.88),
                 (cabinet_context, "COMPANY_NAME", "fec_cabinet_context_regex", 0.90),
                 (institution_prefix, "COMPANY_NAME", "fec_institution_context_regex", 0.93),
-            ):
+            ]
+            if column_index == 10:
+                fec_patterns.extend([
+                    (person_context_in_description, "PERSON", "fec_person_description_context_regex", 0.94),
+                    (person_in_description, "PERSON", "fec_person_description_regex", 0.88),
+                ])
+            for pattern, entity_type, recognizer, confidence in fec_patterns:
                 for match in pattern.finditer(value):
                     start, end = match.span(1)
                     candidate = match.group(1).strip()
@@ -514,7 +533,7 @@ def detect_entities(text: str, confidence_threshold: float = 0.7) -> list[Detect
             continue
         for match in pattern.finditer(text):
             # Capture only the identifier/name when a contextual prefix is used.
-            if match.lastindex and (entity_type in {"PERSON", "EUID"} or recognizer in {"company_context_regex", "company_role_context_regex"}):
+            if match.lastindex and (entity_type in {"PERSON", "EUID"} or recognizer in {"company_context_regex", "company_role_context_regex", "employee_id_context_regex"}):
                 start, end = match.span(1)
             else:
                 start, end = match.span()
