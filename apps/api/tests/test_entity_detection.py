@@ -693,3 +693,44 @@ def test_fec_format_recognition_does_not_match_a_later_narrative_line() -> None:
         "Debit;Credit"
     )
     assert not detection._is_fec_text(text)
+
+def test_balance_alternative_headers_exclude_financial_columns_only() -> None:
+    import app.services.entity_detection as detection
+
+    headers = [
+        "N° de compte",
+        "Intitulé",
+        "Mouv. débit",
+        "Mouv. crédit",
+        "Solde débiteur",
+        "Solde créditeur",
+        "Débit exercice précédent",
+        "Crédit exercice précédent",
+    ]
+    values = [
+        "401000",
+        "ALPHA CONSEIL SAS",
+        "100",
+        "0",
+        "100",
+        "0",
+        "80",
+        "0",
+    ]
+    text = "\t".join(headers) + "\n" + "\t".join(values) + "\n"
+    excluded = detection._tabular_non_entity_cell_ranges(text)
+
+    offsets = []
+    cursor = len("\t".join(headers)) + 1
+    for value in values:
+        offsets.append((cursor, cursor + len(value)))
+        cursor += len(value) + 1
+
+    # Account number and descriptive label stay available to semantic detection.
+    assert not detection._overlaps_ranges(*offsets[0], excluded)
+    assert not detection._overlaps_ranges(*offsets[1], excluded)
+
+    # Movement, balance and prior-period amounts are structural financial data.
+    for start, end in offsets[2:]:
+        assert detection._overlaps_ranges(start, end, excluded)
+
