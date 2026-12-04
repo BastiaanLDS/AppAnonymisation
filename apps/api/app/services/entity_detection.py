@@ -115,9 +115,15 @@ def _tabular_non_entity_cell_ranges(text: str) -> list[tuple[int, int]]:
         "journal", "journal code", "journal libelle", "code journal", "code jrnl",
         "numero", "numero de piece", "num piece", "piece", "reference piece",
         "n compte", "n° compte", "numero compte", "numero de compte", "n° de compte", "numero de compte general",
-        "reference", "ref", "mouvement", "libelle mouvement", "mvt debit", "mvt credit",
-        "mouvement debit", "mouvement credit", "solde debit", "solde credit",
-        "debit n-1", "credit n-1", "debit n 1", "credit n 1",
+        "reference", "ref", "mouvement", "libelle mouvement",
+        "mvt debit", "mvt credit", "mvt. debit", "mvt. credit",
+        "mouv debit", "mouv credit", "mouv. debit", "mouv. credit",
+        "mouvement debit", "mouvement credit",
+        "solde debit", "solde credit", "solde debiteur", "solde crediteur",
+        "solde deb.", "solde cred.", "debit n-1", "credit n-1",
+        "debit n 1", "credit n 1", "debit exercice precedent",
+        "credit exercice precedent", "debit exercice anterieur",
+        "credit exercice anterieur", "debit anterieur", "credit anterieur",
         # Descriptive columns are deliberately kept eligible for identity detection:
         # they commonly contain customer, supplier, company or contact names.
         # Only columns whose meaning is clearly structural or numeric are excluded.
