@@ -623,3 +623,47 @@ def test_generic_ner_recognizes_uppercase_person_and_company_with_original_offse
     assert ("PERSON", "JEAN DUPONT") in values
     assert ("COMPANY_NAME", "YOUTRUST SAS") in values
     assert all(text[item.start:item.end] == item.text for item in results)
+
+
+def test_balance_keeps_intitule_column_eligible_and_ignores_financial_columns(monkeypatch) -> None:
+    import app.services.entity_detection as detection
+
+    monkeypatch.setattr(detection, "_load_french_ner", lambda: None)
+    text = (
+        "[Feuille : Balance]\\n"
+        "N° Compte\\tIntitulé\\tMvt débit\\tMvt crédit\\tSolde débit\\t"
+        "Solde crédit\\tDébit N-1\\tCrédit N-1\\n"
+        "401000\\tALPHA CONSEIL SAS\\t100\\t0\\t100\\t0\\t80\\t0\\n"
+        "411000\\tClient YouTrust SAS\\t0\\t250\\t0\\t250\\t0\\t200\\n"
+        "401100\\tFOURNITURES DE BUREAU\\t50\\t0\\t50\\t0\\t40\\t0\\n"
+    )
+
+    excluded = detection._tabular_non_entity_cell_ranges(text)
+    header = text.splitlines()[1]
+    header_start = text.index(header)
+    row_start = text.index("401000")
+    cells = text.splitlines()[2].split("\\t")
+    intitule_start = row_start + len(cells[0]) + 1
+    assert not detection._overlaps_ranges(intitule_start, intitule_start + len(cells[1]), excluded)
+    assert detection._overlaps_ranges(intitule_start + len(cells[1]) + 1, row_start + len(text.splitlines()[2]), excluded)
+
+    results = detection.detect_entities(text)
+    values = {(item.entity_type, item.text) for item in results}
+    assert ("COMPANY_NAME", "ALPHA CONSEIL SAS") in values
+    assert ("COMPANY_NAME", "YouTrust SAS") in values
+    assert not any(item.text == "FOURNITURES DE BUREAU" for item in results)
+    assert all(text[item.start:item.end] == item.text for item in results)
+
+
+def test_fec_is_recognized_when_embedded_in_xlsx_sheet_extraction() -> None:
+    import app.services.entity_detection as detection
+
+    text = (
+        "[Feuille : Export FEC]\\n"
+        "JournalCode\\tJournalLib\\tEcritureNum\\tEcritureDate\\tCompteNum\\t"
+        "CompteLib\\tCompAuxNum\\tCompAuxLib\\tPieceRef\\tPieceDate\\t"
+        "EcritureLib\\tDebit\\tCredit\\n"
+        "VT\\tVentes\\t1\\t20260115\\t411000\\tClient\\tCLI001\\t"
+        "ALPHA CONSEIL SAS\\tFAC1\\t20260115\\tFacture client ALPHA CONSEIL SAS\\t100\\t0"
+    )
+    assert detection._is_fec_text(text)
