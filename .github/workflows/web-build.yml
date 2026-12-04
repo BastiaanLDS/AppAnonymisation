@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "apps/web/**"
+      - "docker-compose.yml"
       - ".github/workflows/web-build.yml"
   pull_request:
     paths:
