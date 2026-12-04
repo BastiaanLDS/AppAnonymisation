@@ -35,7 +35,7 @@ jobs:
         run: docker build -f apps/web/Dockerfile -t appanonym-web:ci .
       - name: Validate Nginx configuration
         working-directory: .
-        run: docker run --rm appanonym-web:ci nginx -t
+        run: docker run --rm --add-host api:127.0.0.1 appanonym-web:ci nginx -t
       - name: Validate Compose stack
         working-directory: .
         run: docker compose config --quiet
