@@ -40,3 +40,23 @@ jobs:
       - name: Validate Compose stack
         working-directory: .
         run: docker compose config --quiet
+      - name: Start complete application stack
+        working-directory: .
+        run: docker compose up -d --build web
+      - name: Smoke-test frontend and API through Nginx
+        working-directory: .
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/api/health | grep -q '"status":"ok"'; then
+              curl --fail --silent http://127.0.0.1:8080/ | grep -q 'AppAnonym'
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs api web postgres minio createbuckets migrate
+          exit 1
+      - name: Stop application stack
+        if: always()
+        working-directory: .
+        run: docker compose down -v --remove-orphans
