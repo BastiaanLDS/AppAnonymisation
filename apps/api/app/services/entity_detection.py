@@ -483,11 +483,24 @@ def _detect_fec_contextual_names(text: str) -> list[Detection]:
                 # Scan every occurrence so repeated references reuse one project pseudonym.
                 for match in company_suffix_without_context.finditer(value):
                     start, end = match.span(1)
+                    candidate = match.group(1).strip()
+                    # Accounting labels such as "FACTURE CLIENT" are not part
+                    # of the legal name. Keep the span aligned to the company.
+                    leading_context = re.match(
+                        r"(?i)^(?:(?:facture|paiement|virement)\\s+)?"
+                        r"(?:client|fournisseur)\\s+",
+                        candidate,
+                    )
+                    if leading_context:
+                        start += leading_context.end()
+                        candidate = candidate[leading_context.end():].strip()
+                    if not candidate:
+                        continue
                     detections.append(Detection(
                         entity_type="COMPANY_NAME",
                         start=field_start + start,
-                        end=field_start + end,
-                        text=match.group(1).strip(),
+                        end=field_start + start + len(candidate),
+                        text=candidate,
                         confidence=0.93,
                         recognizer="fec_company_legal_suffix_without_context_regex",
                     ))
