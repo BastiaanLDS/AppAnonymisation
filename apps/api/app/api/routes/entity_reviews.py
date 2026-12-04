@@ -8,11 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.api.project_permissions import require_project_role
 from app.db.session import get_db
-from app.domain.enums import AnonymizationStrategy, EntityStatus
+from app.domain.enums import AnonymizationStrategy, ArtifactKind, EntityStatus
 from app.models.document import Document
+from app.models.document_artifact import DocumentArtifact
 from app.models.entity import Entity
 from app.models.entity_review import EntityReview
 from app.models.project_member import ProjectMember
+from app.services.object_storage import download_artifact
 from app.schemas.entity_reviews import (
     EntityReviewCreate,
     EntityReviewCreatedResponse,
@@ -170,7 +172,39 @@ def apply_entity_correction(
         )
 
     if review.proposed_surface_text is not None:
+        text_artifact = db.scalar(
+            select(DocumentArtifact).where(
+                DocumentArtifact.document_id == entity.document_id,
+                DocumentArtifact.kind == ArtifactKind.TEXT,
+            )
+        )
+        if text_artifact is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Extracted document text is unavailable; re-extract and review the document",
+            )
+        try:
+            extracted_text = download_artifact(text_artifact.storage_key).decode("utf-8")
+        except Exception:
+            raise HTTPException(
+                status_code=502,
+                detail="Unable to verify the proposed correction against extracted text",
+            ) from None
+        if (
+            entity.char_start < 0
+            or entity.char_end <= entity.char_start
+            or entity.char_end > len(extracted_text)
+            or extracted_text[entity.char_start:entity.char_end] != review.proposed_surface_text
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "The proposed text does not match the document at the detected position. "
+                    "Reset detections, re-extract, and run detection again before reviewing."
+                ),
+            )
         entity.surface_text = review.proposed_surface_text
+        entity.char_end = entity.char_start + len(review.proposed_surface_text)
     if review.proposed_entity_type is not None:
         entity.entity_type = review.proposed_entity_type
     if review.proposed_normalized_value is not None:
