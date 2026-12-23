@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import Request
+from fastapi import Request\nimport jwt\n\nfrom app.core.security import decode_token\nfrom app.core.settings import get_settings
 from sqlalchemy.orm import Session
 
 from app.models.audit_log import AuditLog
@@ -16,6 +16,17 @@ def record_audit(
     details: dict[str, Any] | None = None,
     request: Request | None = None,
 ) -> None:
+    if request is not None:
+        authorization = request.headers.get("authorization", "")
+        if authorization.lower().startswith("bearer "):
+            try:
+                claims = decode_token(
+                    authorization[7:].strip(), get_settings().jwt_secret, "access"
+                )
+                subject_user_id = UUID(claims["sub"])
+                actor_id = UUID(claims.get("act", claims["sub"]))
+            except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+                pass
     db.add(
         AuditLog(
             actor_id=actor_id,
