@@ -39,12 +39,13 @@ class UserResponse(BaseModel):
     global_role: str
     approval_status: str
     last_login_at: datetime | None = None
+    avatar_storage_key: str | None = Field(default=None, exclude=True)
     created_at: datetime
 
     @computed_field(return_type=str | None)
     @property
     def avatar_url(self) -> str | None:
-        return "/auth/me/avatar" if getattr(self, "avatar_storage_key", None) else None
+        return "/auth/me/avatar" if self.avatar_storage_key else None
 
 
 class ProfileUpdateRequest(BaseModel):
