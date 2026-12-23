@@ -43,6 +43,11 @@ jobs:
       - name: Start complete application stack
         working-directory: .
         run: docker compose up -d --build web
+      - name: Run API test suite
+        working-directory: .
+        run: |
+          docker compose exec -T api pip install pytest
+          docker compose exec -T api pytest -q
       - name: Smoke-test frontend and API through Nginx
         working-directory: .
         run: |
