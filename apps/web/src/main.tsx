@@ -66,7 +66,8 @@ async function loadAllProjectEntities(projectId: string): Promise<Entity[]> {
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);\n  const [pendingUsers, setPendingUsers] = useState<User[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [pendingUsers, setPendingUsers] = useState<User[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [project, setProject] = useState<Project | null>(null);
   const [currentRole, setCurrentRole] = useState("");
@@ -74,7 +75,9 @@ function App() {
   const [entities, setEntities] = useState<Entity[]>([]);
   const [selectedDocument, setSelectedDocument] = useState("all");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");\n  const [fullName, setFullName] = useState("");\n  const [registerMode, setRegisterMode] = useState(false);
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [registerMode, setRegisterMode] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
   const [profileId, setProfileId] = useState("");
@@ -91,7 +94,8 @@ function App() {
 
   async function loadWorkspace() {
     const [me, projectList, profileList] = await Promise.all([api<User>("/auth/me"), api<Project[]>("/projects"), api<Profile[]>("/profiles")]);
-    setUser(me); setProjects(projectList); setProfiles(profileList);\n    if (me.global_role === "super_admin") setPendingUsers(await api<User[]>("/admin/users/pending"));
+    setUser(me); setProjects(projectList); setProfiles(profileList);
+    if (me.global_role === "super_admin") setPendingUsers(await api<User[]>("/admin/users/pending"));
     setProfileId(current => current || profileList[0]?.id || "");
   }
   async function loadProject(p: Project) {
