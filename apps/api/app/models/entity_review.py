@@ -58,6 +58,10 @@ class EntityReview(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    rejected_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True,
+    )
+    rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -68,6 +72,7 @@ class EntityReview(Base):
     entity: Mapped["Entity"] = relationship(back_populates="reviews")
     actor: Mapped["User"] = relationship(foreign_keys=[actor_id])
     applier: Mapped["User | None"] = relationship(foreign_keys=[applied_by])
+    rejecter: Mapped["User | None"] = relationship(foreign_keys=[rejected_by])
 
     __table_args__ = (
         CheckConstraint(
@@ -88,5 +93,11 @@ class EntityReview(Base):
             "(applied_by IS NOT NULL AND applied_at IS NOT NULL)",
             name="ck_entity_reviews_applied_pair",
         ),
+        CheckConstraint(
+            "(rejected_by IS NULL AND rejected_at IS NULL) OR "
+            "(rejected_by IS NOT NULL AND rejected_at IS NOT NULL)",
+            name="ck_entity_reviews_rejected_pair",
+        ),
+        CheckConstraint("NOT (applied_at IS NOT NULL AND rejected_at IS NOT NULL)", name="ck_entity_reviews_single_decision"),
         Index("ix_entity_reviews_entity_created", "entity_id", "created_at"),
     )
