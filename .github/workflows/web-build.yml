@@ -4,11 +4,14 @@ on:
   push:
     paths:
       - "apps/web/**"
+      - "apps/api/**"
       - "docker-compose.yml"
       - ".github/workflows/web-build.yml"
   pull_request:
     paths:
       - "apps/web/**"
+      - "apps/api/**"
+      - "docker-compose.yml"
       - ".github/workflows/web-build.yml"
   workflow_dispatch:
 
