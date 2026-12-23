@@ -334,6 +334,7 @@ def delete_my_account(
             detail="Transfer or delete every project you own before deleting your account",
         )
 
+    avatar_key = user.avatar_storage_key
     record_audit(
         db,
         action="user.account_deleted",
@@ -355,7 +356,11 @@ def delete_my_account(
         UserSession.revoked_at.is_(None),
     ).update({UserSession.revoked_at: now}, synchronize_session=False)
     db.commit()
-
+    if avatar_key:
+        try:
+            delete_avatar(avatar_key)
+        except Exception:
+            pass
 
 
 @router.post("/impersonation/end", status_code=status.HTTP_204_NO_CONTENT)
