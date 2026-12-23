@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-type User = { id: string; email: string; full_name: string };
+type User = { id: string; email: string; full_name: string; global_role?: string; approval_status?: string; is_active?: boolean };
 type Project = { id: string; name: string; description: string | null; profile_id: string; status: string };
 type Profile = { id: string; name: string; description: string | null; confidence_threshold: number };
 type Document = { id: string; original_filename: string; mime_type: string; size_bytes: number; status: string; created_at: string };
@@ -66,7 +66,7 @@ async function loadAllProjectEntities(projectId: string): Promise<Entity[]> {
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);\n  const [pendingUsers, setPendingUsers] = useState<User[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [project, setProject] = useState<Project | null>(null);
   const [currentRole, setCurrentRole] = useState("");
@@ -91,7 +91,7 @@ function App() {
 
   async function loadWorkspace() {
     const [me, projectList, profileList] = await Promise.all([api<User>("/auth/me"), api<Project[]>("/projects"), api<Profile[]>("/profiles")]);
-    setUser(me); setProjects(projectList); setProfiles(profileList);
+    setUser(me); setProjects(projectList); setProfiles(profileList);\n    if (me.global_role === "super_admin") setPendingUsers(await api<User[]>("/admin/users/pending"));
     setProfileId(current => current || profileList[0]?.id || "");
   }
   async function loadProject(p: Project) {
@@ -130,6 +130,15 @@ function App() {
       setNotice("Votre demande de création de compte a été envoyée. Un super-administrateur global doit l'approuver avant votre première connexion.");
     } catch (e) { setError(e instanceof Error ? e.message : "Inscription impossible"); }
     finally { setBusy(false); }
+  }
+  async function decideRegistration(target: User, decision: "approve" | "reject") {
+    setBusyAction(target.id + decision); setError(""); setNotice("");
+    try {
+      await api<User>("/admin/users/" + target.id + "/" + decision, { method: "POST" });
+      setPendingUsers(current => current.filter(item => item.id !== target.id));
+      setNotice(decision === "approve" ? "Compte approuvé." : "Inscription refusée.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Action impossible"); }
+    finally { setBusyAction(""); }
   }
   async function logout() {
     const refresh = sessionStorage.getItem("appanonym_refresh_token");
@@ -256,6 +265,7 @@ function App() {
       <div className="content">
         {error && <div className="alert error">{error}<button onClick={() => setError("")}>×</button></div>}
         {notice && <div className="alert success">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+        {user.global_role === "super_admin" && <section className="panel"><div className="panel-heading"><div><h3>Inscriptions à approuver</h3><p className="muted">Seul le super-administrateur global peut autoriser l'accès à AppAnonym.</p></div><span className="count-pill">{pendingUsers.length} en attente</span></div>{pendingUsers.length === 0 ? <p className="muted">Aucune demande en attente.</p> : <div className="entity-list">{pendingUsers.map(target => <article className="entity-row" key={target.id}><div className="entity-main"><div className="entity-name">{target.full_name}</div><div className="entity-meta"><span>{target.email}</span><span>Demande du {new Date().toLocaleDateString("fr-FR")}</span></div></div><div className="entity-actions"><button className="mini approve" disabled={!!busyAction} onClick={() => decideRegistration(target, "approve")}>Approuver</button><button className="mini reject" disabled={!!busyAction} onClick={() => decideRegistration(target, "reject")}>Refuser</button></div></article>)}</div>}</section>}
         {!project ? <><section className="section-heading"><div><h2>Vos projets</h2><p className="muted">Retrouvez vos espaces et vos documents.</p></div><span className="count-pill">{projects.length} projet(s)</span></section>
           <div className="project-grid">{projects.map(p => <button className="project-card" key={p.id} onClick={() => loadProject(p).catch(e => setError(e.message))}><div className="project-icon">▤</div><div className="project-card-title">{p.name}</div><p>{p.description || "Aucune description"}</p><div className="project-card-foot"><span>Ouvrir le projet</span><b>→</b></div></button>)}</div>
           <section className="panel create-panel"><div className="panel-heading"><div><h3>Créer un projet</h3><p className="muted">Un espace dédié à un dossier ou à un client.</p></div><span className="orange-symbol">＋</span></div><form onSubmit={createProject} className="create-form"><label>Nom du projet<input required value={projectName} onChange={e => setProjectName(e.target.value)} placeholder="Ex. Dossier comptable 2026" /></label><label>Profil d'anonymisation<select required value={profileId} onChange={e => setProfileId(e.target.value)}>{profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label className="wide">Description (facultatif)<input value={projectDescription} onChange={e => setProjectDescription(e.target.value)} placeholder="Contexte du projet" /></label><div className="wide form-end"><button disabled={busy || !profileId}>{busy ? "Création…" : "Créer le projet"} →</button></div></form></section>
