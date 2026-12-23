@@ -74,7 +74,7 @@ function App() {
   const [entities, setEntities] = useState<Entity[]>([]);
   const [selectedDocument, setSelectedDocument] = useState("all");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState("");\n  const [fullName, setFullName] = useState("");\n  const [registerMode, setRegisterMode] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
   const [profileId, setProfileId] = useState("");
@@ -117,6 +117,18 @@ function App() {
       sessionStorage.setItem("appanonym_refresh_token", tokens.refresh_token);
       await loadWorkspace(); setPassword("");
     } catch (e) { setError(e instanceof Error ? e.message : "Connexion impossible"); }
+    finally { setBusy(false); }
+  }
+  async function register(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      await api<User>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ email, full_name: fullName, password }),
+      });
+      setRegisterMode(false); setPassword(""); setFullName("");
+      setNotice("Votre demande de création de compte a été envoyée. Un super-administrateur global doit l'approuver avant votre première connexion.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Inscription impossible"); }
     finally { setBusy(false); }
   }
   async function logout() {
@@ -236,7 +248,7 @@ function App() {
     finally { setBusyAction(""); }
   }
 
-  if (!user) return <div className="login-shell"><div className="login-card"><div className="brand-mark">A</div><div className="eyebrow">PROTECTION DES DONNÉES</div><h1>App<span>Anonym</span></h1><p className="muted">Anonymisez vos documents en gardant le contrôle.</p><form onSubmit={login} className="stack"><label>Adresse e-mail<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@entreprise.fr" /></label><label>Mot de passe<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>{error && <div className="alert error">{error}</div>}<button disabled={busy}>{busy ? "Connexion…" : "Se connecter"} <span>→</span></button></form><div className="login-foot">Accès sécurisé à votre espace de travail</div></div></div>;
+  if (!user) return <div className="login-shell"><div className="login-card"><div className="brand-mark">A</div><div className="eyebrow">PROTECTION DES DONNÉES</div><h1>App<span>Anonym</span></h1><p className="muted">Anonymisez vos documents en gardant le contrôle.</p><form onSubmit={registerMode ? register : login} className="stack">{registerMode && <label>Nom et prénom<input required minLength={2} maxLength={255} value={fullName} onChange={e => setFullName(e.target.value)} autoComplete="name" /></label>}<label>Adresse e-mail<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@entreprise.fr" /></label><label>Mot de passe<input type="password" autoComplete={registerMode ? "new-password" : "current-password"} minLength={registerMode ? 12 : 1} required value={password} onChange={e => setPassword(e.target.value)} /></label>{error && <div className="alert error">{error}</div>}{notice && <div className="alert success">{notice}</div>}<button disabled={busy}>{busy ? "Veuillez patienter…" : registerMode ? "Créer mon compte" : "Se connecter"} <span>→</span></button></form><button type="button" className="text-button" onClick={() => { setRegisterMode(value => !value); setError(""); setNotice(""); }}>{registerMode ? "J'ai déjà un compte" : "Créer un compte"}</button><div className="login-foot">Tout compte créé doit être approuvé par le super-administrateur global.</div></div></div>;
 
   return <div className="app-shell">
     <aside className="sidebar"><div className="brand"><div className="brand-mark small">A</div><strong>App<span>Anonym</span></strong></div><div className="side-label">ESPACE DE TRAVAIL</div><button className="side-link active">▦ <span>Mes projets</span></button><div className="side-bottom"><div className="avatar">{user.full_name.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{user.full_name}</strong><small>{user.email}</small></div><button className="icon-button" title="Déconnexion" onClick={logout}>↗</button></div></aside>
