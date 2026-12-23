@@ -346,6 +346,8 @@ def delete_my_account(
     user.first_name = "Compte"
     user.last_name = "supprimé"
     user.full_name = "Compte supprimé"
+    user.avatar_storage_key = None
+    user.avatar_content_type = None
     user.password_hash = hash_password(secrets.token_urlsafe(48))
     user.is_active = False
     user.global_role = "user"
