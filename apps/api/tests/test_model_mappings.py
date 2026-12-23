@@ -34,7 +34,7 @@ def test_back_populates_relationships_are_symmetric() -> None:
 
 
 def test_user_model_contains_global_account_governance_fields() -> None:
-    assert {"global_role", "approval_status", "approved_by", "approved_at", "last_login_at"} <= set(User.__table__.columns.keys())
+    assert {"global_role", "approval_status", "approved_by", "approved_at", "last_login_at", "first_name", "last_name"} <= set(User.__table__.columns.keys())
 
 
 def test_registration_requires_strong_password() -> None:
