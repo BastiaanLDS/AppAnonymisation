@@ -50,7 +50,7 @@ def register(payload: RegisterRequest, request: Request, db: Annotated[Session, 
     return user
 
 
-def _issue_tokens(user: User, db: Session, session: UserSession | None = None) -> TokenResponse:
+def _issue_tokens(user: User, db: Session, session: UserSession | None = None, request: Request | None = None) -> TokenResponse:
     settings = get_settings()
     now = datetime.now(timezone.utc)
     if session is None:
@@ -71,6 +71,9 @@ def _issue_tokens(user: User, db: Session, session: UserSession | None = None) -
         expires_delta=timedelta(seconds=settings.refresh_token_ttl),
         session_id=session.id,
     )
+    if request is not None:
+        session.user_agent = request.headers.get("user-agent", "")[:512] or None
+        session.ip = request.client.host if request.client else None
     session.refresh_token_hash = hash_refresh_token(refresh_token)
     session.expires_at = now + timedelta(seconds=settings.refresh_token_ttl)
     db.commit()
@@ -96,11 +99,11 @@ def login(payload: LoginRequest, request: Request,
         )
     user.last_login_at = datetime.now(timezone.utc)
     record_audit(db, action="auth.login", actor_id=user.id, subject_user_id=user.id, request=request)
-    return _issue_tokens(user, db)
+    return _issue_tokens(user, db, request=request)
 
 
 @router.post("/refresh", response_model=TokenResponse)
-def refresh(payload: RefreshRequest,
+def refresh(payload: RefreshRequest, request: Request,
             db: Annotated[Session, Depends(get_db)]) -> TokenResponse:
     settings = get_settings()
     try:
@@ -124,7 +127,7 @@ def refresh(payload: RefreshRequest,
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="User is inactive")
-    return _issue_tokens(user, db, session)
+    return _issue_tokens(user, db, session, request)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
