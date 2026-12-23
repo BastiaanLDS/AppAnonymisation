@@ -115,8 +115,8 @@ function App() {
     setProfileFirstName(me.first_name || me.full_name.split(" ")[0] || "");
     setProfileLastName(me.last_name || me.full_name.split(" ").slice(1).join(" "));
     if (me.global_role === "super_admin") {
-      const [pending, allUsers] = await Promise.all([api<User[]>("/admin/users/pending"), api<User[]>("/admin/users")]);
-      setPendingUsers(pending); setAdminUsers(allUsers);
+      const [pending, allUsers, audit] = await Promise.all([api<User[]>("/admin/users/pending"), api<User[]>("/admin/users"), api<AuditEvent[]>("/admin/audit?limit=50")]);
+      setPendingUsers(pending); setAdminUsers(allUsers); setAuditEvents(audit);
     }
     setProfileId(current => current || profileList[0]?.id || "");
   }
