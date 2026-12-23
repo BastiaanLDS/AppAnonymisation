@@ -11,7 +11,8 @@ class LoginRequest(BaseModel):
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    full_name: str = Field(min_length=2, max_length=255)
+    first_name: str = Field(min_length=1, max_length=120)
+    last_name: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=12, max_length=128)
 
 
@@ -32,6 +33,8 @@ class UserResponse(BaseModel):
     id: UUID
     email: EmailStr
     full_name: str
+    first_name: str | None = None
+    last_name: str | None = None
     is_active: bool
     global_role: str
     approval_status: str
@@ -40,7 +43,8 @@ class UserResponse(BaseModel):
 
 
 class ProfileUpdateRequest(BaseModel):
-    full_name: str = Field(min_length=2, max_length=255)
+    first_name: str = Field(min_length=1, max_length=120)
+    last_name: str = Field(min_length=1, max_length=120)
 
 
 class PasswordChangeRequest(BaseModel):
