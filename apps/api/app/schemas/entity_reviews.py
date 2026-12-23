@@ -57,6 +57,8 @@ class EntityReviewResponse(BaseModel):
     proposed_replacement: str | None
     applied_by: UUID | None
     applied_at: datetime | None
+    rejected_by: UUID | None
+    rejected_at: datetime | None
     created_at: datetime
 
 
