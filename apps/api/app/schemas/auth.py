@@ -1,4 +1,4 @@
-from uuid import UUID
+from datetime import datetime\nfrom uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -48,3 +48,15 @@ class PasswordChangeRequest(BaseModel):
 class AdminUserUpdateRequest(BaseModel):
     global_role: str | None = Field(default=None, pattern="^(user|super_admin)$")
     is_active: bool | None = None
+
+
+class SessionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID
+    expires_at: datetime
+    revoked_at: datetime | None
+    user_agent: str | None
+    ip: str | None
+    created_at: datetime
