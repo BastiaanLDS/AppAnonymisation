@@ -34,3 +34,17 @@ class UserResponse(BaseModel):
     is_active: bool
     global_role: str
     approval_status: str
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=255)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class AdminUserUpdateRequest(BaseModel):
+    global_role: str | None = Field(default=None, pattern="^(user|super_admin)$")
+    is_active: bool | None = None
