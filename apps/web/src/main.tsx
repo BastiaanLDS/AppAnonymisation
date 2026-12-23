@@ -14,6 +14,40 @@ type EntityPage = { items: Entity[]; total: number };
 
 const API = "/api";
 const getToken = () => sessionStorage.getItem("appanonym_access_token");
+type AuthTokens = { access_token: string; refresh_token: string };
+let refreshInFlight: Promise<AuthTokens | null> | null = null;
+
+function renewSessionTokens(): Promise<AuthTokens | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const refresh = sessionStorage.getItem("appanonym_refresh_token");
+    if (!refresh) return null;
+    try {
+      const renewed = await fetch(API + "/auth/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refresh }),
+      });
+      if (!renewed.ok) {
+        sessionStorage.removeItem("appanonym_access_token");
+        sessionStorage.removeItem("appanonym_refresh_token");
+        return null;
+      }
+      const tokens = await renewed.json() as AuthTokens;
+      sessionStorage.setItem("appanonym_access_token", tokens.access_token);
+      sessionStorage.setItem("appanonym_refresh_token", tokens.refresh_token);
+      return tokens;
+    } catch {
+      sessionStorage.removeItem("appanonym_access_token");
+      sessionStorage.removeItem("appanonym_refresh_token");
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   const token = getToken();
@@ -21,28 +55,10 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   let response = await fetch(API + path, { ...options, headers });
   if (response.status === 401 && !["/auth/login", "/auth/refresh", "/auth/logout"].includes(path)) {
-    const refresh = sessionStorage.getItem("appanonym_refresh_token");
-    if (refresh) {
-      try {
-        const renewed = await fetch(API + "/auth/refresh", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refresh }),
-        });
-        if (renewed.ok) {
-          const tokens = await renewed.json() as { access_token: string; refresh_token: string };
-          sessionStorage.setItem("appanonym_access_token", tokens.access_token);
-          sessionStorage.setItem("appanonym_refresh_token", tokens.refresh_token);
-          headers.set("Authorization", "Bearer " + tokens.access_token);
-          response = await fetch(API + path, { ...options, headers });
-        } else {
-          sessionStorage.removeItem("appanonym_access_token");
-          sessionStorage.removeItem("appanonym_refresh_token");
-        }
-      } catch {
-        sessionStorage.removeItem("appanonym_access_token");
-        sessionStorage.removeItem("appanonym_refresh_token");
-      }
+    const tokens = await renewSessionTokens();
+    if (tokens) {
+      headers.set("Authorization", "Bearer " + tokens.access_token);
+      response = await fetch(API + path, { ...options, headers });
     }
   }
   if (!response.ok) {
