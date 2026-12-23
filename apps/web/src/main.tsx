@@ -427,6 +427,7 @@ function App() {
       setComments(current => ({ ...current, [entity.id]: "" })); setCorrections(current => ({ ...current, [entity.id]: "" }));
       setNotice(action === "approve" ? "Entité et occurrences identiques validées." : action === "reject" ? "Entité et occurrences identiques rejetées." : action === "comment" ? "Commentaire ajouté." : "Correction proposée.");
       await refreshProject();
+      if (action === "propose_correction") await loadReviews(entity);
     } catch (e) { setError(e instanceof Error ? e.message : "Action impossible"); }
     finally { setBusyAction(""); }
   }
