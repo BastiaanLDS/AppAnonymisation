@@ -1,4 +1,7 @@
-from uuid import UUID\n\nimport jwt\nfrom fastapi import FastAPI, Request
+from uuid import UUID
+
+import jwt
+from fastapi import FastAPI, Request
 from sqlalchemy import text
 
 from app.api.routes.auth import router as auth_router
@@ -13,7 +16,10 @@ from app.api.routes.documents import router as documents_router
 from app.api.routes.document_extraction import router as document_extraction_router
 from app.api.routes.document_detection import router as document_detection_router
 from app.api.routes.document_anonymization import router as document_anonymization_router
-from app.db.session import SessionLocal\nfrom app.core.audit import record_audit\nfrom app.core.security import decode_token\nfrom app.core.settings import get_settings
+from app.db.session import SessionLocal
+from app.core.audit import record_audit
+from app.core.security import decode_token
+from app.core.settings import get_settings
 
 app = FastAPI(title="AppAnonym API", version="1.0.0")
 app.include_router(auth_router)
