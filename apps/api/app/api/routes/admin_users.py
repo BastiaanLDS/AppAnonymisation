@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_super_admin
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.auth import UserResponse
+from app.schemas.auth import AdminUserUpdateRequest, UserResponse
 
 router = APIRouter(prefix="/admin/users", tags=["global user administration"])
 
@@ -63,6 +63,53 @@ def reject_user(
     user.is_active = False
     user.approved_by = admin.id
     user.approved_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+
+@router.get("", response_model=list[UserResponse])
+def list_users(
+    _admin: Annotated[User, Depends(require_super_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[User]:
+    return list(db.scalars(select(User).order_by(User.created_at.desc())).all())
+
+
+@router.patch("/{user_id}", response_model=UserResponse)
+def update_user(
+    user_id: UUID,
+    payload: AdminUserUpdateRequest,
+    admin: Annotated[User, Depends(require_super_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.id == admin.id and payload.is_active is False:
+        raise HTTPException(status_code=409, detail="You cannot deactivate your own account")
+    if payload.global_role == "user" and user.global_role == "super_admin":
+        other_super_admins = db.scalar(
+            select(User.id).where(
+                User.global_role == "super_admin",
+                User.id != user.id,
+                User.is_active.is_(True),
+            ).limit(1)
+        )
+        if other_super_admins is None:
+            raise HTTPException(status_code=409, detail="At least one active super-administrator must remain")
+    if payload.global_role is not None:
+        user.global_role = payload.global_role
+    if payload.is_active is not None:
+        user.is_active = payload.is_active
+        if not payload.is_active:
+            from app.models.session import Session as UserSession
+            now = datetime.now(timezone.utc)
+            db.query(UserSession).filter(
+                UserSession.user_id == user.id,
+                UserSession.revoked_at.is_(None),
+            ).update({UserSession.revoked_at: now}, synchronize_session=False)
     db.commit()
     db.refresh(user)
     return user
