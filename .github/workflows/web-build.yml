@@ -46,7 +46,7 @@ jobs:
       - name: Run API test suite
         working-directory: .
         run: |
-          docker compose exec -T api pip install pytest httpx
+          docker compose exec -T api pip install pytest httpx pytest-asyncio
           docker compose exec -T api pytest -q
       - name: Smoke-test frontend and API through Nginx
         working-directory: .
