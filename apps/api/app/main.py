@@ -88,7 +88,7 @@ def custom_openapi():
 async def audit_project_mutations(request: Request, call_next):
     response = await call_next(request)
     if (
-        request.url.path.startswith("/projects/")
+        (request.url.path == "/projects" or request.url.path.startswith("/projects/"))
         and (
             request.method in {"POST", "PUT", "PATCH", "DELETE"}
             or (request.method == "GET" and "/anonymized-" in request.url.path)
