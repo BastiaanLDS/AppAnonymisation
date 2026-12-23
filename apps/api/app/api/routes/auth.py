@@ -44,6 +44,7 @@ def register(payload: RegisterRequest, request: Request, db: Annotated[Session, 
         approval_status="pending",
     )
     db.add(user)
+    db.flush()
     record_audit(db, action="user.registration_requested", subject_user_id=user.id, request=request)
     db.commit()
     db.refresh(user)
