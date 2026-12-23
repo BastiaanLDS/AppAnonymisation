@@ -240,8 +240,8 @@ def apply_entity_correction(
         raise HTTPException(status_code=404, detail="Correction proposal not found")
     if review.action != "propose_correction":
         raise HTTPException(status_code=409, detail="This review is not a correction proposal")
-    if review.applied_at is not None:
-        raise HTTPException(status_code=409, detail="Correction proposal was already applied")
+    if review.applied_at is not None or review.rejected_at is not None:
+        raise HTTPException(status_code=409, detail="Correction proposal already has a decision")
     if entity.status != EntityStatus.SUGGESTED:
         raise HTTPException(
             status_code=409,
@@ -274,6 +274,46 @@ def apply_entity_correction(
     review.applied_by = membership.user_id
     review.applied_at = now
 
+    db.commit()
+    db.refresh(review)
+    db.refresh(entity)
+    return EntityReviewCreatedResponse(
+        review=EntityReviewResponse.model_validate(review),
+        entity=_entity_response(entity),
+    )
+
+
+@router.post(
+    "/{review_id}/reject-correction",
+    response_model=EntityReviewCreatedResponse,
+)
+def reject_entity_correction(
+    project_id: UUID,
+    entity_id: UUID,
+    review_id: UUID,
+    membership: Annotated[ProjectMember, Depends(require_project_role("editor"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> EntityReviewCreatedResponse:
+    entity = _get_project_entity(db, project_id, entity_id, lock=True)
+    review = db.scalar(
+        select(EntityReview).where(
+            EntityReview.id == review_id, EntityReview.entity_id == entity_id,
+        ).with_for_update()
+    )
+    if review is None:
+        raise HTTPException(status_code=404, detail="Correction proposal not found")
+    if review.action != "propose_correction":
+        raise HTTPException(status_code=409, detail="This review is not a correction proposal")
+    if review.applied_at is not None or review.rejected_at is not None:
+        raise HTTPException(status_code=409, detail="Correction proposal already has a decision")
+    if entity.status != EntityStatus.SUGGESTED:
+        raise HTTPException(status_code=409, detail="Only suggested entities can receive a correction decision")
+
+    now = datetime.now(timezone.utc)
+    # A rejection is recorded on the proposal only: original entity values and
+    # extracted source offsets remain untouched.
+    review.rejected_by = membership.user_id
+    review.rejected_at = now
     db.commit()
     db.refresh(review)
     db.refresh(entity)
