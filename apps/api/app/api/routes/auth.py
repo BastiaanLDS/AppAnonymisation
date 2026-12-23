@@ -180,6 +180,8 @@ def change_my_password(
 ) -> None:
     if not verify_password(payload.current_password, user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
+    if payload.new_password != payload.confirm_new_password:
+        raise HTTPException(status_code=400, detail="New password confirmation does not match")
     if payload.current_password == payload.new_password:
         raise HTTPException(status_code=400, detail="New password must be different")
     user.password_hash = hash_password(payload.new_password)
