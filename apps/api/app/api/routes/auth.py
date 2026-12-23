@@ -21,7 +21,7 @@ from app.core.settings import get_settings
 from app.db.session import get_db
 from app.models.session import Session as UserSession
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, RefreshRequest, TokenResponse, UserResponse
+from app.schemas.auth import (\n    LoginRequest, RegisterRequest, RefreshRequest, TokenResponse, UserResponse,\n    ProfileUpdateRequest, PasswordChangeRequest,\n)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -141,3 +141,35 @@ def logout(payload: RefreshRequest,
 @router.get("/me", response_model=UserResponse)
 def me(user: Annotated[User, Depends(get_current_user)]) -> UserResponse:
     return user
+
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_my_profile(
+    payload: ProfileUpdateRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    user.full_name = payload.full_name.strip()
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_my_password(
+    payload: PasswordChangeRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    if payload.current_password == payload.new_password:
+        raise HTTPException(status_code=400, detail="New password must be different")
+    user.password_hash = hash_password(payload.new_password)
+    now = datetime.now(timezone.utc)
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.revoked_at.is_(None),
+    ).update({UserSession.revoked_at: now}, synchronize_session=False)
+    db.commit()
