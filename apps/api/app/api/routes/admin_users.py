@@ -96,7 +96,13 @@ def update_user(
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == admin.id and payload.is_active is False:
         raise HTTPException(status_code=409, detail="You cannot deactivate your own account")
-    if payload.global_role == "user" and user.global_role == "super_admin":
+    if user.id == admin.id and payload.global_role not in (None, "super_admin"):
+        raise HTTPException(status_code=409, detail="You cannot remove your own super-administrator role")
+    removing_super_admin = (
+        user.global_role == "super_admin"
+        and (payload.global_role == "user" or payload.is_active is False)
+    )
+    if removing_super_admin:
         other_super_admins = db.scalar(
             select(User.id).where(
                 User.global_role == "super_admin",
