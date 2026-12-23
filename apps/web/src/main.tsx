@@ -425,7 +425,7 @@ function App() {
         method: "POST", body: JSON.stringify({ action, comment: comments[entity.id]?.trim() || null, ...(action === "propose_correction" ? { proposed_surface_text: proposed } : {}) }),
       });
       setComments(current => ({ ...current, [entity.id]: "" })); setCorrections(current => ({ ...current, [entity.id]: "" }));
-      setNotice(action === "approve" ? "Entité validée." : action === "reject" ? "Entité rejetée." : action === "comment" ? "Commentaire ajouté." : "Correction proposée.");
+      setNotice(action === "approve" ? "Entité et occurrences identiques validées." : action === "reject" ? "Entité et occurrences identiques rejetées." : action === "comment" ? "Commentaire ajouté." : "Correction proposée.");
       await refreshProject();
     } catch (e) { setError(e instanceof Error ? e.message : "Action impossible"); }
     finally { setBusyAction(""); }

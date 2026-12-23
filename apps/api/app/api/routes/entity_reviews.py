@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import unicodedata
 from typing import Annotated
 from uuid import UUID
 
@@ -50,6 +51,11 @@ def _get_project_entity(
     if entity is None:
         raise HTTPException(status_code=404, detail="Entity not found")
     return entity
+
+
+def _entity_identity_key(value: str) -> str:
+    normalized = unicodedata.normalize("NFKC", value)
+    return " ".join(normalized.casefold().split())
 
 
 def _verify_entity_matches_extracted_text(db: Session, entity: Entity) -> None:
@@ -133,17 +139,55 @@ def create_entity_review(
     now = datetime.now(timezone.utc)
 
     if payload.action in {"approve", "reject"}:
-        # Decisions can be changed later: a reviewer may correct an earlier
-        # approval or rejection without deleting the audit history.
+        # A decision applies to every occurrence of the same entity in this
+        # document. Keep distinct entity types separate (e.g. PERSON vs ORG).
+        candidates = list(
+            db.scalars(
+                select(Entity)
+                .where(Entity.document_id == entity.document_id)
+                .with_for_update()
+            ).all()
+        )
+        matching_entities = [
+            candidate
+            for candidate in candidates
+            if candidate.entity_type == entity.entity_type
+            and _entity_identity_key(candidate.surface_text) == _entity_identity_key(entity.surface_text)
+        ]
         if payload.action == "approve":
-            _verify_entity_matches_extracted_text(db, entity)
-        entity.status = (
+            # Never partially approve a group if one occurrence is stale.
+            for candidate in matching_entities:
+                _verify_entity_matches_extracted_text(db, candidate)
+
+        target_status = (
             EntityStatus.ACCEPTED
             if payload.action == "approve"
             else EntityStatus.REJECTED
         )
-        entity.reviewed_by = membership.user_id
-        entity.reviewed_at = now
+        for candidate in matching_entities:
+            candidate.status = target_status
+            candidate.reviewed_by = membership.user_id
+            candidate.reviewed_at = now
+            db.add(
+                EntityReview(
+                    entity_id=candidate.id,
+                    actor_id=membership.user_id,
+                    action=payload.action,
+                    comment=payload.comment,
+                )
+            )
+        db.commit()
+        db.refresh(entity)
+        latest_review = db.scalar(
+            select(EntityReview)
+            .where(EntityReview.entity_id == entity.id)
+            .order_by(EntityReview.created_at.desc(), EntityReview.id.desc())
+            .limit(1)
+        )
+        return EntityReviewCreatedResponse(
+            review=EntityReviewResponse.model_validate(latest_review),
+            entity=_entity_response(entity),
+        )
     elif payload.action == "propose_correction":
         if entity.status != EntityStatus.SUGGESTED:
             raise HTTPException(
