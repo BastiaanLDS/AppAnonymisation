@@ -6,9 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_super_admin\nfrom app.core.audit import record_audit
+from app.api.deps import require_super_admin
+from app.core.audit import record_audit
 from app.db.session import get_db
-from app.models.user import User\nfrom app.models.session import Session as UserSession
+from app.models.user import User
+from app.models.session import Session as UserSession
 from app.schemas.auth import AdminUserUpdateRequest, SessionResponse, UserResponse
 
 router = APIRouter(prefix="/admin/users", tags=["global user administration"])
