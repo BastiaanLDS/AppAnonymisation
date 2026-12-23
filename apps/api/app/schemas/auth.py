@@ -60,3 +60,17 @@ class SessionResponse(BaseModel):
     user_agent: str | None
     ip: str | None
     created_at: datetime
+
+
+
+class AuditLogResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    actor_id: UUID | None
+    subject_user_id: UUID | None
+    action: str
+    details: dict
+    ip: str | None
+    user_agent: str | None
+    created_at: datetime
