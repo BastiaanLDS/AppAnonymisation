@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_super_admin
 from app.db.session import get_db
-from app.models.user import User
-from app.schemas.auth import AdminUserUpdateRequest, UserResponse
+from app.models.user import User\nfrom app.models.session import Session as UserSession
+from app.schemas.auth import AdminUserUpdateRequest, SessionResponse, UserResponse
 
 router = APIRouter(prefix="/admin/users", tags=["global user administration"])
 
@@ -113,3 +113,39 @@ def update_user(
     db.commit()
     db.refresh(user)
     return user
+
+
+
+@router.get("/{user_id}/sessions", response_model=list[SessionResponse])
+def list_user_sessions(
+    user_id: UUID,
+    _admin: Annotated[User, Depends(require_super_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[UserSession]:
+    if db.get(User, user_id) is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return list(
+        db.scalars(
+            select(UserSession)
+            .where(UserSession.user_id == user_id)
+            .order_by(UserSession.created_at.desc())
+        ).all()
+    )
+
+
+@router.post("/{user_id}/sessions/revoke", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_user_sessions(
+    user_id: UUID,
+    admin: Annotated[User, Depends(require_super_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    if db.get(User, user_id) is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user_id == admin.id:
+        raise HTTPException(status_code=409, detail="Use logout to end your own current session")
+    now = datetime.now(timezone.utc)
+    db.query(UserSession).filter(
+        UserSession.user_id == user_id,
+        UserSession.revoked_at.is_(None),
+    ).update({UserSession.revoked_at: now}, synchronize_session=False)
+    db.commit()
