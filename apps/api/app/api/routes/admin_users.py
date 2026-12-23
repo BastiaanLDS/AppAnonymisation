@@ -68,6 +68,11 @@ def reject_user(
     user.is_active = False
     user.approved_by = admin.id
     user.approved_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.revoked_at.is_(None),
+    ).update({UserSession.revoked_at: now}, synchronize_session=False)
     record_audit(db, action="user.registration_rejected", actor_id=admin.id, subject_user_id=user.id, request=request)
     db.commit()
     db.refresh(user)
