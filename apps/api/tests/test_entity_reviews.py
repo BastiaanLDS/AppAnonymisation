@@ -56,3 +56,15 @@ def test_correction_rejects_unknown_anonymization_strategy() -> None:
 def test_non_correction_action_cannot_contain_proposed_values() -> None:
     with pytest.raises(ValidationError):
         EntityReviewCreate(action="approve", proposed_surface_text="Changed value")
+
+
+def test_entity_identity_key_groups_case_and_whitespace_variants() -> None:
+    from app.api.routes.entity_reviews import _entity_identity_key
+
+    assert _entity_identity_key("  Jean   DUPONT ") == _entity_identity_key("jean dupont")
+
+
+def test_entity_identity_key_normalizes_compatibility_characters() -> None:
+    from app.api.routes.entity_reviews import _entity_identity_key
+
+    assert _entity_identity_key("SociétéＡ") == _entity_identity_key("SociétéA")
