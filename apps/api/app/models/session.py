@@ -66,4 +66,5 @@ class Session(Base):
 
     user: Mapped["User"] = relationship(
         back_populates="sessions",
+        foreign_keys=[user_id],
     )
