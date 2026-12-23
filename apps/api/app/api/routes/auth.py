@@ -32,6 +32,19 @@ from app.schemas.auth import (
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
+def _impersonator_from_request(request: Request) -> UUID | None:
+    authorization = request.headers.get("authorization", "")
+    if not authorization.lower().startswith("bearer "):
+        return None
+    try:
+        claims = decode_token(
+            authorization[7:].strip(), get_settings().jwt_secret, "access"
+        )
+        return UUID(claims["act"]) if claims.get("act") else None
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        return None
+
+
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, request: Request, db: Annotated[Session, Depends(get_db)]) -> User:
@@ -182,6 +195,8 @@ def change_my_password(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
+    if _impersonator_from_request(request) is not None:
+        raise HTTPException(status_code=403, detail="Password changes are disabled during account impersonation")
     if not verify_password(payload.current_password, user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     if payload.new_password != payload.confirm_new_password:
@@ -205,6 +220,8 @@ def delete_my_account(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
+    if _impersonator_from_request(request) is not None:
+        raise HTTPException(status_code=403, detail="Return to your administrator account before deleting this account")
     owned_project = db.scalar(
         select(Project.id).where(Project.created_by == user.id).limit(1)
     )
