@@ -302,7 +302,6 @@ def end_impersonation(
         or session.impersonator_id != admin_id
         or session.revoked_at is not None
         or admin is None
-        or not admin.is_active
         or admin.global_role != "super_admin"
     ):
         raise HTTPException(status_code=403, detail="Impersonation session is no longer valid")
