@@ -69,6 +69,7 @@ def _issue_tokens(user: User, db: Session, session: UserSession | None = None, r
     access = create_token(
         subject=user.id, token_type="access", secret=settings.jwt_secret,
         expires_delta=timedelta(seconds=settings.access_token_ttl),
+        session_id=session.id,
     )
     refresh_token = create_token(
         subject=user.id, token_type="refresh", secret=settings.jwt_secret,
