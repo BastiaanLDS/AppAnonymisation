@@ -42,10 +42,11 @@ def test_registration_requires_strong_password() -> None:
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):
-        RegisterRequest(email="person@example.com", full_name="Person Test", password="short")
+        RegisterRequest(email="person@example.com", first_name="Person", last_name="Test", password="short")
     payload = RegisterRequest(
         email="person@example.com",
-        full_name="Person Test",
+        first_name="Person",
+        last_name="Test",
         password="Correct-Horse-Battery-2026!",
     )
     assert payload.email == "person@example.com"
