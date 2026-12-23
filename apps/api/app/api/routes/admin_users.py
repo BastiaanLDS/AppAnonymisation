@@ -56,6 +56,7 @@ def approve_user(
 def reject_user(
     user_id: UUID,
     admin: Annotated[User, Depends(require_super_admin)],
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     user = db.get(User, user_id)
