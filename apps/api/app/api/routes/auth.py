@@ -207,6 +207,19 @@ def delete_my_account(
             ProjectMember.role == "owner",
         ).limit(1)
     )
+    if user.global_role == "super_admin":
+        other_super_admin = db.scalar(
+            select(User.id).where(
+                User.global_role == "super_admin",
+                User.is_active.is_(True),
+                User.id != user.id,
+            ).limit(1)
+        )
+        if other_super_admin is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Transfer super-administrator responsibility before deleting this account",
+            )
     if owned_project is not None or owned_membership is not None:
         raise HTTPException(
             status_code=409,
