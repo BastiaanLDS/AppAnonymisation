@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field
 
 
 class LoginRequest(BaseModel):
@@ -39,8 +39,12 @@ class UserResponse(BaseModel):
     global_role: str
     approval_status: str
     last_login_at: datetime | None = None
-    avatar_url: str | None = None
     created_at: datetime
+
+    @computed_field(return_type=str | None)
+    @property
+    def avatar_url(self) -> str | None:
+        return "/auth/me/avatar" if getattr(self, "avatar_storage_key", None) else None
 
 
 class ProfileUpdateRequest(BaseModel):
