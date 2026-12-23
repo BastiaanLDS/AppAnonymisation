@@ -1,7 +1,9 @@
 """Database-independent checks for SQLAlchemy model mappings."""
 
 import app.models  # noqa: F401
-from app.db.base import Base\nfrom app.models.user import User\nfrom app.schemas.auth import AdminUserUpdateRequest, RegisterRequest
+from app.db.base import Base
+from app.models.user import User
+from app.schemas.auth import AdminUserUpdateRequest, RegisterRequest
 from sqlalchemy.orm import configure_mappers
 
 
