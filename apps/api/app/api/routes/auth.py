@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.core.security import (\n    hash_password,
+from app.core.security import (
+    hash_password,
     DUMMY_PASSWORD_HASH,
     create_token,
     decode_token,
@@ -22,7 +23,26 @@ from app.models.session import Session as UserSession
 from app.models.user import User
 from app.schemas.auth import LoginRequest, RegisterRequest, RefreshRequest, TokenResponse, UserResponse
 
-router = APIRouter(prefix="/auth", tags=["authentication"])\n\n\n@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)\ndef register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]) -> User:\n    existing = db.scalar(select(User).where(User.email == payload.email))\n    if existing is not None:\n        raise HTTPException(status_code=409, detail="An account with this email already exists")\n    user = User(\n        email=payload.email,\n        full_name=payload.full_name.strip(),\n        password_hash=hash_password(payload.password),\n        is_active=False,\n        global_role="user",\n        approval_status="pending",\n    )\n    db.add(user)\n    db.commit()\n    db.refresh(user)\n    return user
+router = APIRouter(prefix="/auth", tags=["authentication"])
+
+
+@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]) -> User:
+    existing = db.scalar(select(User).where(User.email == payload.email))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    user = User(
+        email=payload.email,
+        full_name=payload.full_name.strip(),
+        password_hash=hash_password(payload.password),
+        is_active=False,
+        global_role="user",
+        approval_status="pending",
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 def _issue_tokens(user: User, db: Session, session: UserSession | None = None) -> TokenResponse:
