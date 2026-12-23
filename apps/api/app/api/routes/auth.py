@@ -164,11 +164,12 @@ def me(user: Annotated[User, Depends(get_current_user)]) -> UserResponse:
 @router.patch("/me", response_model=UserResponse)
 def update_my_profile(
     payload: ProfileUpdateRequest,
+    request: Request,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     user.full_name = payload.full_name.strip()
-    record_audit(db, action="user.profile_updated", actor_id=user.id, subject_user_id=user.id)
+    record_audit(db, action="user.profile_updated", actor_id=user.id, subject_user_id=user.id, request=request)
     db.commit()
     db.refresh(user)
     return user
@@ -177,6 +178,7 @@ def update_my_profile(
 @router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_my_password(
     payload: PasswordChangeRequest,
+    request: Request,
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
@@ -187,7 +189,7 @@ def change_my_password(
     if payload.current_password == payload.new_password:
         raise HTTPException(status_code=400, detail="New password must be different")
     user.password_hash = hash_password(payload.new_password)
-    record_audit(db, action="user.password_changed", actor_id=user.id, subject_user_id=user.id)
+    record_audit(db, action="user.password_changed", actor_id=user.id, subject_user_id=user.id, request=request)
     now = datetime.now(timezone.utc)
     db.query(UserSession).filter(
         UserSession.user_id == user.id,
