@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import unicodedata
 from typing import Annotated
 from uuid import UUID
 
@@ -50,6 +51,11 @@ def _get_project_entity(
     if entity is None:
         raise HTTPException(status_code=404, detail="Entity not found")
     return entity
+
+
+def _entity_identity_key(value: str) -> str:
+    normalized = unicodedata.normalize("NFKC", value)
+    return " ".join(normalized.casefold().split())
 
 
 def _verify_entity_matches_extracted_text(db: Session, entity: Entity) -> None:
@@ -135,12 +141,6 @@ def create_entity_review(
     if payload.action in {"approve", "reject"}:
         # A decision applies to every occurrence of the same entity in this
         # document. Keep distinct entity types separate (e.g. PERSON vs ORG).
-        import unicodedata
-
-        def identity_key(value: str) -> str:
-            normalized = unicodedata.normalize("NFKC", value)
-            return " ".join(normalized.casefold().split())
-
         candidates = list(
             db.scalars(
                 select(Entity)
@@ -152,7 +152,7 @@ def create_entity_review(
             candidate
             for candidate in candidates
             if candidate.entity_type == entity.entity_type
-            and identity_key(candidate.surface_text) == identity_key(entity.surface_text)
+            and _entity_identity_key(candidate.surface_text) == _entity_identity_key(entity.surface_text)
         ]
         if payload.action == "approve":
             # Never partially approve a group if one occurrence is stale.
