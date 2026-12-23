@@ -1,4 +1,5 @@
-from app.models.user import User\nfrom app.models.audit_log import AuditLog
+from app.models.user import User
+from app.models.audit_log import AuditLog
 from app.models.session import Session
 from app.models.anonymization_profile import AnonymizationProfile
 from app.models.project import Project
