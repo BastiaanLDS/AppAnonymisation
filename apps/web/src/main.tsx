@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-type User = { id: string; email: string; full_name: string; global_role?: string; approval_status?: string; is_active?: boolean; last_login_at?: string | null };\ntype UserSession = { id: string; user_id: string; expires_at: string; revoked_at: string | null; user_agent: string | null; ip: string | null; created_at: string };\ntype AuditEvent = { id: string; action: string; actor_id: string | null; subject_user_id: string | null; details: Record<string, unknown>; created_at: string };
+type User = { id: string; email: string; full_name: string; global_role?: string; approval_status?: string; is_active?: boolean; last_login_at?: string | null };
+type UserSession = { id: string; user_id: string; expires_at: string; revoked_at: string | null; user_agent: string | null; ip: string | null; created_at: string };
+type AuditEvent = { id: string; action: string; actor_id: string | null; subject_user_id: string | null; details: Record<string, unknown>; created_at: string };
 type Project = { id: string; name: string; description: string | null; profile_id: string; status: string };
 type Profile = { id: string; name: string; description: string | null; confidence_threshold: number };
 type Document = { id: string; original_filename: string; mime_type: string; size_bytes: number; status: string; created_at: string };
@@ -68,7 +70,10 @@ function App() {
   const [user, setUser] = useState<User | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [pendingUsers, setPendingUsers] = useState<User[]>([]);
-  const [adminUsers, setAdminUsers] = useState<User[]>([]);\n  const [managedSessions, setManagedSessions] = useState<UserSession[]>([]);\n  const [sessionUser, setSessionUser] = useState<User | null>(null);\n  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [adminUsers, setAdminUsers] = useState<User[]>([]);
+  const [managedSessions, setManagedSessions] = useState<UserSession[]>([]);
+  const [sessionUser, setSessionUser] = useState<User | null>(null);
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [profileName, setProfileName] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
