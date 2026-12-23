@@ -21,7 +21,10 @@ from app.core.settings import get_settings
 from app.db.session import get_db
 from app.models.session import Session as UserSession
 from app.models.user import User
-from app.schemas.auth import (\n    LoginRequest, RegisterRequest, RefreshRequest, TokenResponse, UserResponse,\n    ProfileUpdateRequest, PasswordChangeRequest,\n)
+from app.schemas.auth import (
+    LoginRequest, RegisterRequest, RefreshRequest, TokenResponse, UserResponse,
+    ProfileUpdateRequest, PasswordChangeRequest,
+)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
