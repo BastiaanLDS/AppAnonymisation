@@ -2,7 +2,7 @@
 
 import app.models  # noqa: F401
 from app.db.base import Base
-from app.models.user import User
+from app.models.user import User\nfrom app.models.session import Session as UserSession
 from app.schemas.auth import AdminUserUpdateRequest, RegisterRequest
 from sqlalchemy.orm import configure_mappers
 
@@ -56,3 +56,8 @@ def test_admin_role_schema_rejects_unknown_global_roles() -> None:
 
     with pytest.raises(ValidationError):
         AdminUserUpdateRequest(global_role="owner")
+
+
+
+def test_sessions_store_the_real_impersonator_identity() -> None:
+    assert "impersonator_id" in UserSession.__table__.columns
