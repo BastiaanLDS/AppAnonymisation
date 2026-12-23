@@ -53,7 +53,9 @@ def register(payload: RegisterRequest, request: Request, db: Annotated[Session, 
         raise HTTPException(status_code=409, detail="An account with this email already exists")
     user = User(
         email=payload.email,
-        full_name=payload.full_name.strip(),
+        first_name=payload.first_name.strip(),
+        last_name=payload.last_name.strip(),
+        full_name=f"{payload.first_name.strip()} {payload.last_name.strip()}",
         password_hash=hash_password(payload.password),
         is_active=False,
         global_role="user",
@@ -186,7 +188,9 @@ def update_my_profile(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    user.full_name = payload.full_name.strip()
+    user.first_name = payload.first_name.strip()
+    user.last_name = payload.last_name.strip()
+    user.full_name = f"{payload.first_name.strip()} {payload.last_name.strip()}"
     record_audit(db, action="user.profile_updated", actor_id=user.id, subject_user_id=user.id, request=request)
     db.commit()
     db.refresh(user)
@@ -263,6 +267,8 @@ def delete_my_account(
         request=request,
     )
     user.email = f"deleted-{user.id}@accounts.appanonym.invalid"
+    user.first_name = "Compte"
+    user.last_name = "supprimé"
     user.full_name = "Compte supprimé"
     user.password_hash = hash_password(secrets.token_urlsafe(48))
     user.is_active = False
