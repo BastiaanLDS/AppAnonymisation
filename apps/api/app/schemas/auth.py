@@ -35,6 +35,7 @@ class UserResponse(BaseModel):
     is_active: bool
     global_role: str
     approval_status: str
+    last_login_at: datetime | None = None
 
 
 class ProfileUpdateRequest(BaseModel):
