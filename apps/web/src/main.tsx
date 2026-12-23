@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-type User = { id: string; email: string; full_name: string; global_role?: string; approval_status?: string; is_active?: boolean };
+type User = { id: string; email: string; full_name: string; global_role?: string; approval_status?: string; is_active?: boolean; last_login_at?: string | null };\ntype UserSession = { id: string; user_id: string; expires_at: string; revoked_at: string | null; user_agent: string | null; ip: string | null; created_at: string };\ntype AuditEvent = { id: string; action: string; actor_id: string | null; subject_user_id: string | null; details: Record<string, unknown>; created_at: string };
 type Project = { id: string; name: string; description: string | null; profile_id: string; status: string };
 type Profile = { id: string; name: string; description: string | null; confidence_threshold: number };
 type Document = { id: string; original_filename: string; mime_type: string; size_bytes: number; status: string; created_at: string };
@@ -68,7 +68,7 @@ function App() {
   const [user, setUser] = useState<User | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [pendingUsers, setPendingUsers] = useState<User[]>([]);
-  const [adminUsers, setAdminUsers] = useState<User[]>([]);
+  const [adminUsers, setAdminUsers] = useState<User[]>([]);\n  const [managedSessions, setManagedSessions] = useState<UserSession[]>([]);\n  const [sessionUser, setSessionUser] = useState<User | null>(null);\n  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [profileName, setProfileName] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -159,6 +159,22 @@ function App() {
       sessionStorage.removeItem("appanonym_access_token"); sessionStorage.removeItem("appanonym_refresh_token");
       setUser(null); setNotice("Mot de passe modifié. Reconnectez-vous avec votre nouveau mot de passe.");
     } catch (e) { setError(e instanceof Error ? e.message : "Modification impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function showUserSessions(target: User) {
+    setSessionUser(target); setBusyAction("sessions"); setError("");
+    try { setManagedSessions(await api<UserSession[]>("/admin/users/" + target.id + "/sessions")); }
+    catch (e) { setError(e instanceof Error ? e.message : "Chargement des sessions impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function revokeUserSessions(target: User) {
+    if (!window.confirm("Déconnecter toutes les sessions de " + target.full_name + " ?")) return;
+    setBusyAction("sessions-revoke"); setError(""); setNotice("");
+    try {
+      await api("/admin/users/" + target.id + "/sessions/revoke", { method: "POST" });
+      await showUserSessions(target); setNotice("Toutes les sessions de ce compte ont été révoquées.");
+      setAuditEvents(await api<AuditEvent[]>("/admin/audit?limit=50"));
+    } catch (e) { setError(e instanceof Error ? e.message : "Révocation impossible"); }
     finally { setBusyAction(""); }
   }
   async function updateManagedUser(target: User, patch: { global_role?: string; is_active?: boolean }) {
@@ -305,7 +321,8 @@ function App() {
         {error && <div className="alert error">{error}<button onClick={() => setError("")}>×</button></div>}
         {notice && <div className="alert success">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         <section className="panel"><div className="panel-heading"><div><h3>Mon profil</h3><p className="muted">Modifiez vos informations personnelles et votre mot de passe.</p></div></div><div className="create-form"><form className="stack" onSubmit={saveProfile}><label>Nom et prénom<input required minLength={2} maxLength={255} value={profileName} onChange={e => setProfileName(e.target.value)} /></label><button disabled={busyAction === "profile"}>{busyAction === "profile" ? "Enregistrement…" : "Enregistrer le profil"}</button></form><form className="stack" onSubmit={savePassword}><label>Mot de passe actuel<input type="password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} /></label><label>Nouveau mot de passe (12 caractères minimum)<input type="password" minLength={12} required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label><button disabled={busyAction === "password"}>{busyAction === "password" ? "Modification…" : "Changer le mot de passe"}</button></form></div></section>
-        {user.global_role === "super_admin" && <section className="panel"><div className="panel-heading"><div><h3>Administration des utilisateurs</h3><p className="muted">Comptes, rôles globaux et accès à la plateforme.</p></div><span className="count-pill">{adminUsers.length} compte(s)</span></div><div className="table-wrap"><table><thead><tr><th>UTILISATEUR</th><th>ÉTAT</th><th>RÔLE GLOBAL</th><th>ACCÈS</th></tr></thead><tbody>{adminUsers.map(target => <tr key={target.id}><td><strong>{target.full_name}</strong><small>{target.email}</small></td><td>{target.approval_status}</td><td><select value={target.global_role || "user"} disabled={target.id === user.id || !!busyAction} onChange={e => updateManagedUser(target, { global_role: e.target.value })}><option value="user">Utilisateur</option><option value="super_admin">Super-administrateur</option></select></td><td><button className="mini" disabled={target.id === user.id || !!busyAction} onClick={() => updateManagedUser(target, { is_active: !target.is_active })}>{target.is_active ? "Désactiver" : "Activer"}</button></td></tr>)}</tbody></table></div></section>}
+        {user.global_role === "super_admin" && <section className="panel"><div className="panel-heading"><div><h3>Administration des utilisateurs</h3><p className="muted">Comptes, rôles globaux et accès à la plateforme.</p></div><span className="count-pill">{adminUsers.length} compte(s)</span></div><div className="table-wrap"><table><thead><tr><th>UTILISATEUR</th><th>ÉTAT</th><th>RÔLE GLOBAL</th><th>ACCÈS</th></tr></thead><tbody>{adminUsers.map(target => <tr key={target.id}><td><strong>{target.full_name}</strong><small>{target.email}</small></td><td>{target.approval_status}<small>Dernière connexion : {target.last_login_at ? new Date(target.last_login_at).toLocaleString("fr-FR") : "Jamais"}</small></td><td><select value={target.global_role || "user"} disabled={target.id === user.id || !!busyAction} onChange={e => updateManagedUser(target, { global_role: e.target.value })}><option value="user">Utilisateur</option><option value="super_admin">Super-administrateur</option></select></td><td><div className="action-group"><button className="mini" disabled={!!busyAction} onClick={() => updateManagedUser(target, { is_active: !target.is_active })}>{target.is_active ? "Désactiver" : "Activer"}</button><button className="mini" disabled={!!busyAction} onClick={() => showUserSessions(target)}>Sessions</button></div></td></tr>)}</tbody></table></div>{sessionUser && <div className="review-note"><strong>Sessions de {sessionUser.full_name}</strong><button className="mini reject" disabled={!!busyAction || sessionUser.id === user.id} onClick={() => revokeUserSessions(sessionUser)}>Révoquer toutes les sessions</button>{managedSessions.length === 0 ? <p className="muted">Aucune session.</p> : managedSessions.map(s => <div key={s.id} className="entity-meta"><span>{s.ip || "IP inconnue"}</span><span>{s.user_agent || "Navigateur inconnu"}</span><span>{s.revoked_at ? "Révoquée" : "Active"}</span></div>)}</div>}</section>}
+        {user.global_role === "super_admin" && <section className="panel"><div className="panel-heading"><div><h3>Journal d'activité global</h3><p className="muted">Historique consultable des opérations sensibles.</p></div><span className="count-pill">{auditEvents.length} événements</span></div><div className="entity-list">{auditEvents.map(event => <div className="entity-row" key={event.id}><div className="entity-main"><strong>{event.action}</strong><div className="entity-meta"><span>{new Date(event.created_at).toLocaleString("fr-FR")}</span><span>Compte concerné : {event.subject_user_id || "—"}</span></div></div></div>)}</div></section>}
         {user.global_role === "super_admin" && <section className="panel"><div className="panel-heading"><div><h3>Inscriptions à approuver</h3><p className="muted">Seul le super-administrateur global peut autoriser l'accès à AppAnonym.</p></div><span className="count-pill">{pendingUsers.length} en attente</span></div>{pendingUsers.length === 0 ? <p className="muted">Aucune demande en attente.</p> : <div className="entity-list">{pendingUsers.map(target => <article className="entity-row" key={target.id}><div className="entity-main"><div className="entity-name">{target.full_name}</div><div className="entity-meta"><span>{target.email}</span><span>Demande du {new Date().toLocaleDateString("fr-FR")}</span></div></div><div className="entity-actions"><button className="mini approve" disabled={!!busyAction} onClick={() => decideRegistration(target, "approve")}>Approuver</button><button className="mini reject" disabled={!!busyAction} onClick={() => decideRegistration(target, "reject")}>Refuser</button></div></article>)}</div>}</section>}
         {!project ? <><section className="section-heading"><div><h2>Vos projets</h2><p className="muted">Retrouvez vos espaces et vos documents.</p></div><span className="count-pill">{projects.length} projet(s)</span></section>
           <div className="project-grid">{projects.map(p => <button className="project-card" key={p.id} onClick={() => loadProject(p).catch(e => setError(e.message))}><div className="project-icon">▤</div><div className="project-card-title">{p.name}</div><p>{p.description || "Aucune description"}</p><div className="project-card-foot"><span>Ouvrir le projet</span><b>→</b></div></button>)}</div>
