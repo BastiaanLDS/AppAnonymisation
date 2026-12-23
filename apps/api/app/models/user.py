@@ -35,7 +35,8 @@ class User(Base):
         remote_side="User.id", foreign_keys=[approved_by]
     )
     sessions: Mapped[list["Session"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+        back_populates="user", cascade="all, delete-orphan",
+        foreign_keys="Session.user_id",
     )
     created_projects: Mapped[list["Project"]] = relationship(
         back_populates="creator", foreign_keys="Project.created_by"
