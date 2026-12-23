@@ -44,6 +44,13 @@ def get_current_user(
         )
 
     user = db.get(User, user_id)
+    if session.impersonator_id is not None:
+        admin = db.get(User, session.impersonator_id)
+        if admin is None or not admin.is_active or admin.global_role != "super_admin":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="The administrator session authorizing impersonation is no longer active",
+            )
     if user is None or not user.is_active or user.approval_status != "approved":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
