@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.core.audit import record_audit\nfrom app.core.security import (
+from app.core.audit import record_audit
+from app.core.security import (
     hash_password,
     DUMMY_PASSWORD_HASH,
     create_token,
