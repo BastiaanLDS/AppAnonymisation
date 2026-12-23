@@ -69,8 +69,10 @@ services:
         mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
         mc mb --ignore-existing local/originals
         mc mb --ignore-existing local/artifacts
+        mc mb --ignore-existing local/avatars
         mc anonymous set none local/originals
         mc anonymous set none local/artifacts
+        mc anonymous set none local/avatars
     networks: [internal]
     restart: "no"
 
@@ -118,6 +120,7 @@ services:
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-appanonym-secret}
       S3_BUCKET_ORIGINALS: originals
       S3_BUCKET_ARTIFACTS: artifacts
+      S3_BUCKET_AVATARS: avatars
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env to a random value of at least 32 characters}
       ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-900}
       REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-1209600}
