@@ -184,12 +184,13 @@ function App() {
   }
   async function startImpersonation(target: User) {
     if (!window.confirm("Prendre en main le compte de " + target.full_name + " ? Toutes les actions réalisées seront journalisées sous votre identité d'administrateur.")) return;
-    const ownAccess = sessionStorage.getItem("appanonym_access_token");
-    const ownRefresh = sessionStorage.getItem("appanonym_refresh_token");
-    if (!ownAccess || !ownRefresh) return;
+    if (!sessionStorage.getItem("appanonym_access_token") || !sessionStorage.getItem("appanonym_refresh_token")) return;
     setBusyAction("impersonate"); setError(""); setNotice("");
     try {
       const tokens = await api<{ access_token: string; refresh_token: string }>("/admin/users/" + target.id + "/impersonate", { method: "POST" });
+      const ownAccess = sessionStorage.getItem("appanonym_access_token");
+      const ownRefresh = sessionStorage.getItem("appanonym_refresh_token");
+      if (!ownAccess || !ownRefresh) throw new Error("Session administrateur introuvable");
       sessionStorage.setItem("appanonym_impersonator_access_token", ownAccess);
       sessionStorage.setItem("appanonym_impersonator_refresh_token", ownRefresh);
       sessionStorage.setItem("appanonym_access_token", tokens.access_token);
