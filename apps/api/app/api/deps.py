@@ -10,6 +10,8 @@ from app.core.security import decode_token
 from app.core.settings import get_settings
 from app.db.session import get_db
 from app.models.user import User
+from app.models.session import Session as UserSession
+from datetime import datetime, timezone
 
 bearer_scheme = HTTPBearer()
 
@@ -21,6 +23,7 @@ def get_current_user(
     try:
         claims = decode_token(credentials.credentials, get_settings().jwt_secret, "access")
         user_id = UUID(claims["sub"])
+        session_id = UUID(claims["sid"])
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -28,8 +31,18 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from None
 
+    session = db.get(UserSession, session_id)
+    now = datetime.now(timezone.utc)
+    if (session is None or session.user_id != user_id or session.revoked_at is not None
+            or session.expires_at <= now):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has expired or been revoked",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.approval_status != "approved":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Inactive or unknown user",
