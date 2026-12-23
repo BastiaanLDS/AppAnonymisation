@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.core.security import (
+from app.core.audit import record_audit\nfrom app.core.security import (
     hash_password,
     DUMMY_PASSWORD_HASH,
     create_token,
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]) -> User:
+def register(payload: RegisterRequest, request: Request, db: Annotated[Session, Depends(get_db)]) -> User:
     existing = db.scalar(select(User).where(User.email == payload.email))
     if existing is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists")
