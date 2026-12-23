@@ -36,3 +36,14 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def require_super_admin(
+    user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    if user.global_role != "super_admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Super-administrator privileges required",
+        )
+    return user
