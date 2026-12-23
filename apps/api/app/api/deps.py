@@ -33,8 +33,10 @@ def get_current_user(
 
     session = db.get(UserSession, session_id)
     now = datetime.now(timezone.utc)
+    actor_claim = claims.get("act")
+    expected_actor = str(session.impersonator_id) if session and session.impersonator_id else None
     if (session is None or session.user_id != user_id or session.revoked_at is not None
-            or session.expires_at <= now):
+            or session.expires_at <= now or actor_claim != expected_actor):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session has expired or been revoked",
