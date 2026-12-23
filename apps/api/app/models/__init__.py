@@ -1,4 +1,4 @@
-from app.models.user import User
+from app.models.user import User\nfrom app.models.audit_log import AuditLog
 from app.models.session import Session
 from app.models.anonymization_profile import AnonymizationProfile
 from app.models.project import Project
@@ -16,7 +16,7 @@ from app.models.pseudonym_entry import PseudonymEntry
 from app.models.outbox_message import OutboxMessage
 
 __all__ = [
-    "User", "Session", "AnonymizationProfile", "Project", "ProjectMember",
+    "User", "AuditLog", "Session", "AnonymizationProfile", "Project", "ProjectMember",
     "ProjectInvitation", "AllowDenyTerm", "Batch", "Document", "DocumentPage",
     "DocumentArtifact", "Entity", "EntityReview", "ProcessingJob", "PseudonymEntry", "OutboxMessage",
 ]
