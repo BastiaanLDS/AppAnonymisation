@@ -197,6 +197,7 @@ function App() {
     try {
       const updated = await api<User>("/admin/users/" + target.id, { method: "PATCH", body: JSON.stringify(patch) });
       setAdminUsers(current => current.map(item => item.id === target.id ? updated : item));
+      setAuditEvents(await api<AuditEvent[]>("/admin/audit?limit=50"));
       setNotice("Compte utilisateur mis à jour.");
     } catch (e) { setError(e instanceof Error ? e.message : "Action impossible"); }
     finally { setBusyAction(""); }
@@ -204,8 +205,10 @@ function App() {
   async function decideRegistration(target: User, decision: "approve" | "reject") {
     setBusyAction(target.id + decision); setError(""); setNotice("");
     try {
-      await api<User>("/admin/users/" + target.id + "/" + decision, { method: "POST" });
+      const updated = await api<User>("/admin/users/" + target.id + "/" + decision, { method: "POST" });
       setPendingUsers(current => current.filter(item => item.id !== target.id));
+      setAdminUsers(current => current.map(item => item.id === target.id ? updated : item));
+      setAuditEvents(await api<AuditEvent[]>("/admin/audit?limit=50"));
       setNotice(decision === "approve" ? "Compte approuvé." : "Inscription refusée.");
     } catch (e) { setError(e instanceof Error ? e.message : "Action impossible"); }
     finally { setBusyAction(""); }
