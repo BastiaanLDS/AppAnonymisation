@@ -129,7 +129,7 @@ function App() {
     for (const entity of filtered) {
       // Group identical detected values only within the same document and type.
       // Every underlying occurrence remains in the API and is retained for export.
-      const key = [entity.document_id, entity.entity_type, (entity.normalized_value || entity.surface_text).normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("fr")].join("|");
+      const key = [entity.document_id, entity.entity_type, entity.status, (entity.normalized_value || entity.surface_text).normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("fr")].join("|");
       const existing = groups.get(key);
       if (existing) existing.occurrence_count = (existing.occurrence_count || 1) + 1;
       else groups.set(key, { ...entity, occurrence_count: 1 });
