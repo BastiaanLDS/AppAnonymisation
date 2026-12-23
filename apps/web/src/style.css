@@ -16,3 +16,16 @@
 .avatar-upload{display:inline-flex;align-items:center;padding:8px 11px;border-radius:6px;background:#fff0e7;color:#df6c26;border:1px solid #ffe0cc;font-size:10px;font-weight:700;cursor:pointer}
 .avatar-upload input{display:none}
 @media(max-width:700px){.profile-photo-row{align-items:flex-start}.profile-photo-actions{gap:8px}}
+
+/* Focused page navigation */
+.sidebar .side-link{width:100%;display:flex;align-items:center;gap:11px;text-align:left;position:relative}
+.sidebar .side-link em{margin-left:auto;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#e97835;color:#fff;font-size:10px;font-style:normal;font-weight:800;display:grid;place-items:center}
+.dashboard-welcome{min-height:270px;padding:34px 38px;border:1px solid #f0e5dc;border-radius:14px;background:linear-gradient(120deg,#fff 0%,#fff8f2 100%);display:flex;align-items:center;justify-content:space-between;gap:28px}
+.dashboard-welcome h2{margin:12px 0 8px;font-size:27px;color:#252a31}
+.dashboard-welcome p{max-width:480px;line-height:1.6}
+.dashboard-welcome button{margin-top:16px}
+.dashboard-summary{display:flex;gap:12px}
+.dashboard-summary>div{min-width:105px;padding:17px 18px;border:1px solid #f0e1d5;border-radius:10px;background:#fff;display:flex;flex-direction:column;gap:5px}
+.dashboard-summary strong{font-size:25px;color:#df702f}
+.dashboard-summary span{font-size:11px;color:#737b84}
+@media(max-width:760px){.dashboard-welcome{align-items:flex-start;flex-direction:column;padding:24px}.dashboard-summary{width:100%}.dashboard-summary>div{flex:1}}
