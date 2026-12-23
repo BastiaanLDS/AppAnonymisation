@@ -23,8 +23,9 @@ def record_audit(
                 claims = decode_token(
                     authorization[7:].strip(), get_settings().jwt_secret, "access"
                 )
-                subject_user_id = UUID(claims["sub"])
-                actor_id = UUID(claims.get("act", claims["sub"]))
+                if "act" in claims:
+                    subject_user_id = UUID(claims["sub"])
+                    actor_id = UUID(claims["act"])
             except (jwt.PyJWTError, KeyError, ValueError, TypeError):
                 pass
     db.add(
