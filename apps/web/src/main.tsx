@@ -123,11 +123,10 @@ function App() {
   const [busyAction, setBusyAction] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const visibleEntities = useMemo(() => {
-    const filtered = selectedDocument === "all" ? entities : entities.filter(e => e.document_id === selectedDocument);
+  const groupedProjectEntities = useMemo(() => {
     const groups = new Map<string, Entity>();
-    for (const entity of filtered) {
-      // Group identical detected values only within the same document and type.
+    for (const entity of entities) {
+      // Group identical detected values only within the same document, type and review status.
       // Every underlying occurrence remains in the API and is retained for export.
       const key = [entity.document_id, entity.entity_type, entity.status, (entity.normalized_value || entity.surface_text).normalize("NFKC").trim().replace(/\\s+/g, " ").toLocaleLowerCase("fr")].join("|");
       const existing = groups.get(key);
@@ -135,7 +134,11 @@ function App() {
       else groups.set(key, { ...entity, occurrence_count: 1 });
     }
     return [...groups.values()];
-  }, [entities, selectedDocument]);
+  }, [entities]);
+  const visibleEntities = useMemo(
+    () => selectedDocument === "all" ? groupedProjectEntities : groupedProjectEntities.filter(e => e.document_id === selectedDocument),
+    [groupedProjectEntities, selectedDocument],
+  );
   const canReview = ["reviewer", "editor", "admin", "owner"].includes(currentRole);
 
   useEffect(() => {
@@ -511,7 +514,7 @@ function App() {
           <section className="panel create-panel"><div className="panel-heading"><div><h3>Créer un projet</h3><p className="muted">Un espace dédié à un dossier ou à un client.</p></div><span className="orange-symbol">＋</span></div><form onSubmit={createProject} className="create-form"><label>Nom du projet<input required value={projectName} onChange={e => setProjectName(e.target.value)} placeholder="Ex. Dossier comptable 2026" /></label><label>Profil d'anonymisation<select required value={profileId} onChange={e => setProfileId(e.target.value)}>{profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label className="wide">Description (facultatif)<input value={projectDescription} onChange={e => setProjectDescription(e.target.value)} placeholder="Contexte du projet" /></label><div className="wide form-end"><button disabled={busy || !profileId}>{busy ? "Création…" : "Créer le projet"} →</button></div></form></section>
         </> : page === "documents" && project ? <>
           <section className="panel"><div className="panel-heading"><div><h3>Membres du projet</h3><p className="muted">Propriétaire et personnes ayant accès à ce projet.</p></div><span className="count-pill">{projectMembers.length} membre(s)</span></div>{projectMembers.length === 0 ? <p className="muted">Aucun membre trouvé.</p> : <div className="table-wrap"><table><thead><tr><th>PERSONNE</th><th>ADRESSE E-MAIL</th><th>RÔLE</th></tr></thead><tbody>{projectMembers.map(member => <tr key={member.id}><td><strong>{member.full_name}</strong>{member.role === "owner" && <small>Propriétaire du projet</small>}</td><td>{member.email}</td><td><span className="status">{({ owner: "Propriétaire", admin: "Administrateur", editor: "Éditeur", reviewer: "Réviseur", viewer: "Lecteur" } as Record<string, string>)[member.role] || member.role}</span></td></tr>)}</tbody></table></div>}</section>
-          <section className="stats-row"><div className="stat-card"><span>DOCUMENTS</span><strong>{documents.length}</strong><small>Dans ce projet</small></div><div className="stat-card"><span>ENTITÉS DÉTECTÉES</span><strong>{entities.length}</strong><small>À contrôler et traiter</small></div><div className="stat-card"><span>À VÉRIFIER</span><strong>{entities.filter(e => e.status === "suggested").length}</strong><small>En attente de revue</small></div><div className="stat-card"><span>VALIDÉES</span><strong>{entities.filter(e => ["accepted", "edited"].includes(e.status)).length}</strong><small>Prêtes à anonymiser</small></div></section>
+          <section className="stats-row"><div className="stat-card"><span>DOCUMENTS</span><strong>{documents.length}</strong><small>Dans ce projet</small></div><div className="stat-card"><span>ENTITÉS DÉTECTÉES</span><strong>{entities.length}</strong><small>À contrôler et traiter</small></div><div className="stat-card"><span>À VÉRIFIER</span><strong>{groupedProjectEntities.filter(e => e.status === "suggested").length}</strong><small>Entités distinctes en attente de revue</small></div><div className="stat-card"><span>VALIDÉES</span><strong>{groupedProjectEntities.filter(e => ["accepted", "edited"].includes(e.status)).length}</strong><small>Entités distinctes prêtes à anonymiser</small></div></section>
           <section className="panel"><div className="panel-heading"><div><h3>Importer des documents</h3><p className="muted">Formats acceptés : XLSX, CSV et TXT · 50 Mo maximum par fichier.</p></div><span className="orange-symbol">⇧</span></div><form className="upload-row" onSubmit={uploadDocuments}><input id="file-input" type="file" accept=".xlsx,.csv,.txt" multiple onChange={e => setFiles(e.target.files)} /><button disabled={busy || !files?.length}>{busy ? "Import…" : "Importer les fichiers"} →</button></form></section>
           <section className="panel"><div className="panel-heading"><div><h3>Documents du projet</h3><p className="muted">Extraction, détection et export anonymisé.</p></div><button className="secondary" onClick={() => refreshProject().catch(e => setError(e.message))}>↻ Actualiser</button></div>
             {documents.length === 0 ? <div className="empty-state"><div>▤</div><strong>Aucun document pour le moment</strong><p>Importez un fichier pour commencer le traitement.</p></div> : <div className="table-wrap"><table><thead><tr><th>DOCUMENT</th><th>TAILLE</th><th>STATUT</th><th>TRAITEMENT</th></tr></thead><tbody>{documents.map(doc => <tr key={doc.id}><td><strong>{doc.original_filename}</strong><small>{new Date(doc.created_at).toLocaleString("fr-FR")}</small></td><td>{formatBytes(doc.size_bytes)}</td><td><span className="status">{doc.status}</span></td><td><div className="action-group"><button className="mini" disabled={!!busyAction} onClick={() => runDocumentAction(doc, "detect")}>{busyAction === doc.id + "detect" ? "Extraction + détection…" : "Détecter"}</button>{entities.some(e => e.document_id === doc.id) && <button className="mini reject" disabled={!!busyAction} onClick={() => resetDetections(doc)}>Réinitialiser</button>}<button className="mini primary-mini" disabled={!!busyAction || !entities.some(e => e.document_id === doc.id && ["accepted", "edited"].includes(e.status))} onClick={() => anonymize(doc)}>{busyAction === doc.id + "anonymize" ? "Export…" : "Anonymiser ↓"}</button></div></td></tr>)}</tbody></table></div>}
