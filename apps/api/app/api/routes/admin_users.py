@@ -34,6 +34,7 @@ def list_pending_users(
 def approve_user(
     user_id: UUID,
     admin: Annotated[User, Depends(require_super_admin)],
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     user = db.get(User, user_id)
@@ -45,6 +46,7 @@ def approve_user(
     user.is_active = True
     user.approved_by = admin.id
     user.approved_at = datetime.now(timezone.utc)
+    record_audit(db, action="user.registration_approved", actor_id=admin.id, subject_user_id=user.id, request=request)
     db.commit()
     db.refresh(user)
     return user
@@ -65,6 +67,7 @@ def reject_user(
     user.is_active = False
     user.approved_by = admin.id
     user.approved_at = datetime.now(timezone.utc)
+    record_audit(db, action="user.registration_rejected", actor_id=admin.id, subject_user_id=user.id, request=request)
     db.commit()
     db.refresh(user)
     return user
@@ -84,6 +87,7 @@ def update_user(
     user_id: UUID,
     payload: AdminUserUpdateRequest,
     admin: Annotated[User, Depends(require_super_admin)],
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     user = db.get(User, user_id)
@@ -112,6 +116,7 @@ def update_user(
                 UserSession.user_id == user.id,
                 UserSession.revoked_at.is_(None),
             ).update({UserSession.revoked_at: now}, synchronize_session=False)
+    record_audit(db, action="user.admin_updated", actor_id=admin.id, subject_user_id=user.id, details={"global_role": user.global_role, "is_active": user.is_active}, request=request)
     db.commit()
     db.refresh(user)
     return user
@@ -139,6 +144,7 @@ def list_user_sessions(
 def revoke_user_sessions(
     user_id: UUID,
     admin: Annotated[User, Depends(require_super_admin)],
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
     if db.get(User, user_id) is None:
@@ -150,4 +156,5 @@ def revoke_user_sessions(
         UserSession.user_id == user_id,
         UserSession.revoked_at.is_(None),
     ).update({UserSession.revoked_at: now}, synchronize_session=False)
+    record_audit(db, action="user.sessions_revoked", actor_id=admin.id, subject_user_id=user_id, request=request)
     db.commit()
