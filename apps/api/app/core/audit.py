@@ -1,7 +1,11 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import Request\nimport jwt\n\nfrom app.core.security import decode_token\nfrom app.core.settings import get_settings
+from fastapi import Request
+import jwt
+
+from app.core.security import decode_token
+from app.core.settings import get_settings
 from sqlalchemy.orm import Session
 
 from app.models.audit_log import AuditLog
