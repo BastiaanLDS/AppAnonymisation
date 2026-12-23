@@ -7,7 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_super_admin
-from app.core.audit import record_audit\nfrom app.core.security import create_token, hash_refresh_token\nfrom app.core.settings import get_settings
+from app.core.audit import record_audit
+from app.core.security import create_token, hash_refresh_token
+from app.core.settings import get_settings
 from app.db.session import get_db
 from app.models.user import User
 from app.models.session import Session as UserSession
