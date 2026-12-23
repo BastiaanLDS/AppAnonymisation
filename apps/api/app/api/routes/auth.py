@@ -5,7 +5,8 @@ from typing import Annotated
 from uuid import UUID
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -25,6 +26,8 @@ from app.models.session import Session as UserSession
 from app.models.user import User
 from app.models.project import Project
 from app.models.project_member import ProjectMember
+from app.services.object_storage import upload_avatar, download_avatar, delete_avatar
+from app.services.avatar_image import normalize_avatar
 from app.schemas.auth import (
     LoginRequest, RegisterRequest, RefreshRequest, TokenResponse, UserResponse,
     ProfileUpdateRequest, PasswordChangeRequest,
@@ -194,6 +197,78 @@ def update_my_profile(
     record_audit(db, action="user.profile_updated", actor_id=user.id, subject_user_id=user.id, request=request)
     db.commit()
     db.refresh(user)
+    return user
+
+
+@router.put("/me/avatar", response_model=UserResponse)
+async def upload_my_avatar(
+    request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    file: UploadFile = File(...),
+) -> User:
+    content = await file.read(5 * 1024 * 1024 + 1)
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="La photo ne doit pas dépasser 5 Mo")
+    try:
+        normalized, content_type, extension = normalize_avatar(content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    storage_key = f"users/{user.id}/avatar.{extension}"
+    try:
+        upload_avatar(storage_key, normalized, content_type)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Le stockage des photos est temporairement indisponible") from None
+
+    previous_key = user.avatar_storage_key
+    user.avatar_storage_key = storage_key
+    user.avatar_content_type = content_type
+    record_audit(db, action="user.avatar_updated", actor_id=user.id, subject_user_id=user.id, request=request)
+    db.commit()
+    db.refresh(user)
+    if previous_key and previous_key != storage_key:
+        try:
+            delete_avatar(previous_key)
+        except Exception:
+            pass
+    return user
+
+
+@router.get("/me/avatar")
+def get_my_avatar(
+    user: Annotated[User, Depends(get_current_user)],
+) -> Response:
+    if not user.avatar_storage_key or not user.avatar_content_type:
+        raise HTTPException(status_code=404, detail="Aucune photo de profil")
+    try:
+        content = download_avatar(user.avatar_storage_key)
+    except Exception:
+        raise HTTPException(status_code=404, detail="Photo de profil introuvable") from None
+    return Response(
+        content=content,
+        media_type=user.avatar_content_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.delete("/me/avatar", response_model=UserResponse)
+def delete_my_avatar(
+    request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    previous_key = user.avatar_storage_key
+    user.avatar_storage_key = None
+    user.avatar_content_type = None
+    record_audit(db, action="user.avatar_deleted", actor_id=user.id, subject_user_id=user.id, request=request)
+    db.commit()
+    db.refresh(user)
+    if previous_key:
+        try:
+            delete_avatar(previous_key)
+        except Exception:
+            pass
     return user
 
 
