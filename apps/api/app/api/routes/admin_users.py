@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import UUID
 
@@ -7,11 +7,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_super_admin
-from app.core.audit import record_audit
+from app.core.audit import record_audit\nfrom app.core.security import create_token, hash_refresh_token\nfrom app.core.settings import get_settings
 from app.db.session import get_db
 from app.models.user import User
 from app.models.session import Session as UserSession
-from app.schemas.auth import AdminUserUpdateRequest, SessionResponse, UserResponse
+from app.schemas.auth import AdminUserUpdateRequest, SessionResponse, TokenResponse, UserResponse
 
 router = APIRouter(prefix="/admin/users", tags=["global user administration"])
 
@@ -170,3 +170,65 @@ def revoke_user_sessions(
     ).update({UserSession.revoked_at: now}, synchronize_session=False)
     record_audit(db, action="user.sessions_revoked", actor_id=admin.id, subject_user_id=user_id, request=request)
     db.commit()
+
+
+
+@router.post("/{user_id}/impersonate", response_model=TokenResponse)
+def start_impersonation(
+    user_id: UUID,
+    admin: Annotated[User, Depends(require_super_admin)],
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+) -> TokenResponse:
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.id == admin.id:
+        raise HTTPException(status_code=409, detail="You are already using your own account")
+    if target.global_role == "super_admin":
+        raise HTTPException(status_code=403, detail="Impersonation of another super-administrator is forbidden")
+    if not target.is_active or target.approval_status != "approved":
+        raise HTTPException(status_code=409, detail="Only active, approved accounts can be impersonated")
+
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    session = UserSession(
+        user_id=target.id,
+        impersonator_id=admin.id,
+        refresh_token_hash="pending",
+        expires_at=now + timedelta(seconds=settings.refresh_token_ttl),
+        user_agent=request.headers.get("user-agent", "")[:512] or None,
+        ip=request.client.host if request.client else None,
+    )
+    db.add(session)
+    db.flush()
+    access_token = create_token(
+        subject=target.id,
+        token_type="access",
+        secret=settings.jwt_secret,
+        expires_delta=timedelta(seconds=settings.access_token_ttl),
+        session_id=session.id,
+        actor_id=admin.id,
+    )
+    refresh_token = create_token(
+        subject=target.id,
+        token_type="refresh",
+        secret=settings.jwt_secret,
+        expires_delta=timedelta(seconds=settings.refresh_token_ttl),
+        session_id=session.id,
+        actor_id=admin.id,
+    )
+    session.refresh_token_hash = hash_refresh_token(refresh_token)
+    record_audit(
+        db,
+        action="impersonation.started",
+        actor_id=admin.id,
+        subject_user_id=target.id,
+        request=request,
+    )
+    db.commit()
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        expires_in=settings.access_token_ttl,
+    )
