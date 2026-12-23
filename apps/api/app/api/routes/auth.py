@@ -44,6 +44,7 @@ def register(payload: RegisterRequest, request: Request, db: Annotated[Session, 
         approval_status="pending",
     )
     db.add(user)
+    record_audit(db, action="user.registration_requested", subject_user_id=user.id, request=request)
     db.commit()
     db.refresh(user)
     return user
@@ -94,6 +95,7 @@ def login(payload: LoginRequest, request: Request,
             headers={"WWW-Authenticate": "Bearer"},
         )
     user.last_login_at = datetime.now(timezone.utc)
+    record_audit(db, action="auth.login", actor_id=user.id, subject_user_id=user.id, request=request)
     return _issue_tokens(user, db)
 
 
@@ -126,7 +128,7 @@ def refresh(payload: RefreshRequest,
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(payload: RefreshRequest,
+def logout(payload: RefreshRequest, request: Request,
            db: Annotated[Session, Depends(get_db)]) -> None:
     settings = get_settings()
     try:
@@ -139,6 +141,7 @@ def logout(payload: RefreshRequest,
         session.refresh_token_hash, hash_refresh_token(payload.refresh_token)
     ):
         session.revoked_at = datetime.now(timezone.utc)
+        record_audit(db, action="auth.logout", actor_id=session.user_id, subject_user_id=session.user_id, request=request)
         db.commit()
 
 
@@ -155,6 +158,7 @@ def update_my_profile(
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
     user.full_name = payload.full_name.strip()
+    record_audit(db, action="user.profile_updated", actor_id=user.id, subject_user_id=user.id)
     db.commit()
     db.refresh(user)
     return user
@@ -171,6 +175,7 @@ def change_my_password(
     if payload.current_password == payload.new_password:
         raise HTTPException(status_code=400, detail="New password must be different")
     user.password_hash = hash_password(payload.new_password)
+    record_audit(db, action="user.password_changed", actor_id=user.id, subject_user_id=user.id)
     now = datetime.now(timezone.utc)
     db.query(UserSession).filter(
         UserSession.user_id == user.id,
