@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app.api.routes.auth import router as auth_router
-from app.api.routes.admin_users import router as admin_users_router
+from app.api.routes.admin_users import router as admin_users_router\nfrom app.api.routes.admin_audit import router as admin_audit_router
 from app.api.routes.projects import router as projects_router
 from app.api.routes.project_invitations import router as project_invitations_router
 from app.api.routes.profiles import router as profiles_router
@@ -16,7 +16,7 @@ from app.db.session import SessionLocal
 
 app = FastAPI(title="AppAnonym API", version="1.0.0")
 app.include_router(auth_router)
-app.include_router(admin_users_router)
+app.include_router(admin_users_router)\napp.include_router(admin_audit_router)
 app.include_router(projects_router)
 app.include_router(project_invitations_router)
 app.include_router(profiles_router)
