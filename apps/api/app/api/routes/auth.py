@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.core.security import (
+from app.core.security import (\n    hash_password,
     DUMMY_PASSWORD_HASH,
     create_token,
     decode_token,
@@ -20,9 +20,9 @@ from app.core.settings import get_settings
 from app.db.session import get_db
 from app.models.session import Session as UserSession
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RefreshRequest, TokenResponse, UserResponse
+from app.schemas.auth import LoginRequest, RegisterRequest, RefreshRequest, TokenResponse, UserResponse
 
-router = APIRouter(prefix="/auth", tags=["authentication"])
+router = APIRouter(prefix="/auth", tags=["authentication"])\n\n\n@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)\ndef register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]) -> User:\n    existing = db.scalar(select(User).where(User.email == payload.email))\n    if existing is not None:\n        raise HTTPException(status_code=409, detail="An account with this email already exists")\n    user = User(\n        email=payload.email,\n        full_name=payload.full_name.strip(),\n        password_hash=hash_password(payload.password),\n        is_active=False,\n        global_role="user",\n        approval_status="pending",\n    )\n    db.add(user)\n    db.commit()\n    db.refresh(user)\n    return user
 
 
 def _issue_tokens(user: User, db: Session, session: UserSession | None = None) -> TokenResponse:
@@ -63,7 +63,7 @@ def login(payload: LoginRequest, request: Request,
     password_ok = verify_password(
         payload.password, user.password_hash if user else DUMMY_PASSWORD_HASH
     )
-    if user is None or not password_ok or not user.is_active:
+    if user is None or not password_ok or not user.is_active or user.approval_status != "approved":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
