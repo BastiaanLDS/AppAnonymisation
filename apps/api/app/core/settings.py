@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     s3_secret_key: str = "appanonym-secret"
     s3_bucket_originals: str = "originals"
     s3_bucket_artifacts: str = "artifacts"
+    s3_bucket_avatars: str = "avatars"
 
 
 @lru_cache
