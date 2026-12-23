@@ -157,6 +157,9 @@ def logout(payload: RefreshRequest, request: Request,
     try:
         claims = decode_token(payload.refresh_token, settings.jwt_secret, "refresh")
         session_id = UUID(claims["sid"])
+        subject_id = UUID(claims["sub"])
+        actor_id = UUID(claims.get("act", claims["sub"]))
+        was_impersonating = "act" in claims
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         return
     session = db.get(UserSession, session_id)
@@ -164,7 +167,9 @@ def logout(payload: RefreshRequest, request: Request,
         session.refresh_token_hash, hash_refresh_token(payload.refresh_token)
     ):
         session.revoked_at = datetime.now(timezone.utc)
-        record_audit(db, action="auth.logout", actor_id=session.user_id, subject_user_id=session.user_id, request=request)
+        record_audit(db, action="auth.logout", actor_id=actor_id, subject_user_id=subject_id, request=request)
+        if was_impersonating:
+            record_audit(db, action="impersonation.ended", actor_id=actor_id, subject_user_id=subject_id, request=request)
         db.commit()
 
 
