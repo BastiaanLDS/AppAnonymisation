@@ -70,11 +70,13 @@ def _issue_tokens(user: User, db: Session, session: UserSession | None = None, r
         subject=user.id, token_type="access", secret=settings.jwt_secret,
         expires_delta=timedelta(seconds=settings.access_token_ttl),
         session_id=session.id,
+        actor_id=session.impersonator_id,
     )
     refresh_token = create_token(
         subject=user.id, token_type="refresh", secret=settings.jwt_secret,
         expires_delta=timedelta(seconds=settings.refresh_token_ttl),
         session_id=session.id,
+        actor_id=session.impersonator_id,
     )
     if request is not None:
         session.user_agent = request.headers.get("user-agent", "")[:512] or None
