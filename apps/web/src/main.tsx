@@ -72,7 +72,9 @@ function App() {
   const [pendingUsers, setPendingUsers] = useState<User[]>([]);
   const [adminUsers, setAdminUsers] = useState<User[]>([]);
   const [managedSessions, setManagedSessions] = useState<UserSession[]>([]);
-  const [sessionUser, setSessionUser] = useState<User | null>(null);\n  const [isImpersonating, setIsImpersonating] = useState(false);\n  const [impersonatedName, setImpersonatedName] = useState("");
+  const [sessionUser, setSessionUser] = useState<User | null>(null);
+  const [isImpersonating, setIsImpersonating] = useState(false);
+  const [impersonatedName, setImpersonatedName] = useState("");
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [profileName, setProfileName] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -104,7 +106,10 @@ function App() {
 
   async function loadWorkspace() {
     const [me, projectList, profileList] = await Promise.all([api<User>("/auth/me"), api<Project[]>("/projects"), api<Profile[]>("/profiles")]);
-    setUser(me); setProjects(projectList); setProfiles(profileList);\n    const takingOver = Boolean(sessionStorage.getItem("appanonym_impersonator_access_token"));\n    setIsImpersonating(takingOver);\n    setImpersonatedName(takingOver ? me.full_name : "");
+    setUser(me); setProjects(projectList); setProfiles(profileList);
+    const takingOver = Boolean(sessionStorage.getItem("appanonym_impersonator_access_token"));
+    setIsImpersonating(takingOver);
+    setImpersonatedName(takingOver ? me.full_name : "");
     setProfileName(me.full_name);
     if (me.global_role === "super_admin") {
       const [pending, allUsers] = await Promise.all([api<User[]>("/admin/users/pending"), api<User[]>("/admin/users")]);
