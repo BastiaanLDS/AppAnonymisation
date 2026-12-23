@@ -6,7 +6,7 @@ Revises: 20261202_03
 from typing import Sequence, Union
 
 from alembic import op
-import sqlalchemy as sa
+import sqlalchemy as sa\nfrom sqlalchemy.dialects import postgresql
 
 revision: str = "20261223_01"
 down_revision: Union[str, None] = "20261202_03"
@@ -25,7 +25,7 @@ def upgrade() -> None:
     )
     op.add_column(
         "users",
-        sa.Column("approved_by", sa.dialects.postgresql.UUID(as_uuid=True), nullable=True),
+        sa.Column("approved_by", postgresql.UUID(as_uuid=True), nullable=True),
     )
     op.add_column(
         "users",
