@@ -59,6 +59,7 @@ class SessionResponse(BaseModel):
 
     id: UUID
     user_id: UUID
+    impersonator_id: UUID | None
     expires_at: datetime
     revoked_at: datetime | None
     user_agent: str | None
