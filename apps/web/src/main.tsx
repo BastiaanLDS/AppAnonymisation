@@ -283,7 +283,7 @@ function App() {
     if (ownRefresh) sessionStorage.setItem("appanonym_refresh_token", ownRefresh);
     setIsImpersonating(false); setImpersonatedName("");
     setProject(null); setDocuments([]); setEntities([]);
-    try { await loadWorkspace(); setNotice("Vous êtes revenu à votre compte administrateur."); }
+    try { await loadWorkspace(); setPage("users"); setNotice("Vous êtes revenu à votre compte administrateur."); }
     catch (e) { setError(e instanceof Error ? e.message : "Reconnexion administrateur impossible"); }
     finally { setBusyAction(""); }
   }
