@@ -30,6 +30,7 @@ def create_token(
     secret: str,
     expires_delta: timedelta,
     session_id: UUID | None = None,
+    actor_id: UUID | None = None,
 ) -> str:
     now = datetime.now(timezone.utc)
     claims = {
@@ -41,6 +42,8 @@ def create_token(
     }
     if session_id is not None:
         claims["sid"] = str(session_id)
+    if actor_id is not None:
+        claims["act"] = str(actor_id)
     return jwt.encode(claims, secret, algorithm="HS256")
 
 

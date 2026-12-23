@@ -42,3 +42,22 @@ def test_expired_token_is_rejected() -> None:
     )
     with pytest.raises(jwt.ExpiredSignatureError):
         decode_token(token, "x" * 48, "access")
+
+
+
+def test_access_token_can_preserve_impersonating_administrator_identity() -> None:
+    target_id = uuid4()
+    admin_id = uuid4()
+    session_id = uuid4()
+    token = create_token(
+        subject=target_id,
+        token_type="access",
+        secret="x" * 48,
+        expires_delta=timedelta(minutes=5),
+        session_id=session_id,
+        actor_id=admin_id,
+    )
+    claims = decode_token(token, "x" * 48, "access")
+    assert claims["sub"] == str(target_id)
+    assert claims["sid"] == str(session_id)
+    assert claims["act"] == str(admin_id)

@@ -1,7 +1,12 @@
-from fastapi import FastAPI
+from uuid import UUID
+
+import jwt
+from fastapi import FastAPI, Request
 from sqlalchemy import text
 
 from app.api.routes.auth import router as auth_router
+from app.api.routes.admin_users import router as admin_users_router
+from app.api.routes.admin_audit import router as admin_audit_router
 from app.api.routes.projects import router as projects_router
 from app.api.routes.project_invitations import router as project_invitations_router
 from app.api.routes.profiles import router as profiles_router
@@ -12,9 +17,14 @@ from app.api.routes.document_extraction import router as document_extraction_rou
 from app.api.routes.document_detection import router as document_detection_router
 from app.api.routes.document_anonymization import router as document_anonymization_router
 from app.db.session import SessionLocal
+from app.core.audit import record_audit
+from app.core.security import decode_token
+from app.core.settings import get_settings
 
 app = FastAPI(title="AppAnonym API", version="1.0.0")
 app.include_router(auth_router)
+app.include_router(admin_users_router)
+app.include_router(admin_audit_router)
 app.include_router(projects_router)
 app.include_router(project_invitations_router)
 app.include_router(profiles_router)
@@ -71,6 +81,49 @@ def custom_openapi():
 
     app.openapi_schema = schema
     return app.openapi_schema
+
+
+
+@app.middleware("http")
+async def audit_project_mutations(request: Request, call_next):
+    response = await call_next(request)
+    if (
+        (request.url.path == "/projects" or request.url.path.startswith("/projects/"))
+        and (
+            request.method in {"POST", "PUT", "PATCH", "DELETE"}
+            or (request.method == "GET" and "/anonymized-" in request.url.path)
+        )
+        and response.status_code < 400
+    ):
+        authorization = request.headers.get("authorization", "")
+        if authorization.lower().startswith("bearer "):
+            try:
+                claims = decode_token(
+                    authorization[7:].strip(),
+                    get_settings().jwt_secret,
+                    "access",
+                )
+                subject_id = UUID(claims["sub"])
+                actor_id = UUID(claims.get("act", claims["sub"]))
+                with SessionLocal.begin() as db:
+                    record_audit(
+                        db,
+                        action="project.api_mutation",
+                        actor_id=actor_id,
+                        subject_user_id=subject_id,
+                        details={
+                            "method": request.method,
+                            "path": request.url.path,
+                            "status_code": response.status_code,
+                        },
+                        request=request,
+                    )
+            except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+                pass
+            except Exception:
+                # Audit failures must not turn a completed business action into a failed response.
+                pass
+    return response
 
 
 app.openapi = custom_openapi

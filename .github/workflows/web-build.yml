@@ -4,11 +4,14 @@ on:
   push:
     paths:
       - "apps/web/**"
+      - "apps/api/**"
       - "docker-compose.yml"
       - ".github/workflows/web-build.yml"
   pull_request:
     paths:
       - "apps/web/**"
+      - "apps/api/**"
+      - "docker-compose.yml"
       - ".github/workflows/web-build.yml"
   workflow_dispatch:
 
@@ -43,6 +46,12 @@ jobs:
       - name: Start complete application stack
         working-directory: .
         run: docker compose up -d --build web
+      - name: Run API test suite
+        working-directory: .
+        run: |
+          docker compose exec -T api pip install pytest httpx pytest-asyncio
+          docker compose exec -T api python -m compileall -q app tests
+          docker compose exec -T api pytest -q
       - name: Smoke-test frontend and API through Nginx
         working-directory: .
         run: |

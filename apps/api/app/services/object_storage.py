@@ -58,3 +58,31 @@ def delete_original(storage_key: str) -> None:
         Bucket=settings.s3_bucket_originals,
         Key=storage_key,
     )
+
+
+def upload_avatar(storage_key: str, content: bytes, content_type: str) -> None:
+    settings = get_settings()
+    originals_client().put_object(
+        Bucket=settings.s3_bucket_avatars,
+        Key=storage_key,
+        Body=content,
+        ContentType=content_type,
+        CacheControl="private, no-store",
+    )
+
+
+def download_avatar(storage_key: str) -> bytes:
+    settings = get_settings()
+    response = originals_client().get_object(
+        Bucket=settings.s3_bucket_avatars,
+        Key=storage_key,
+    )
+    return response["Body"].read()
+
+
+def delete_avatar(storage_key: str) -> None:
+    settings = get_settings()
+    originals_client().delete_object(
+        Bucket=settings.s3_bucket_avatars,
+        Key=storage_key,
+    )

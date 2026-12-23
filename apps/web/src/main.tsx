@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-type User = { id: string; email: string; full_name: string };
+type User = { id: string; email: string; full_name: string; first_name?: string | null; last_name?: string | null; avatar_url?: string | null; global_role?: string; approval_status?: string; is_active?: boolean; last_login_at?: string | null; created_at?: string };
+type UserSession = { id: string; user_id: string; impersonator_id?: string | null; expires_at: string; revoked_at: string | null; user_agent: string | null; ip: string | null; created_at: string };
+type AuditEvent = { id: string; action: string; actor_id: string | null; subject_user_id: string | null; details: Record<string, unknown>; created_at: string };
 type Project = { id: string; name: string; description: string | null; profile_id: string; status: string };
 type Profile = { id: string; name: string; description: string | null; confidence_threshold: number };
 type Document = { id: string; original_filename: string; mime_type: string; size_bytes: number; status: string; created_at: string };
@@ -67,14 +69,31 @@ async function loadAllProjectEntities(projectId: string): Promise<Entity[]> {
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [pendingUsers, setPendingUsers] = useState<User[]>([]);
+  const [adminUsers, setAdminUsers] = useState<User[]>([]);
+  const [managedSessions, setManagedSessions] = useState<UserSession[]>([]);
+  const [sessionUser, setSessionUser] = useState<User | null>(null);
+  const [isImpersonating, setIsImpersonating] = useState(false);
+  const [impersonatedName, setImpersonatedName] = useState("");
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [profileFirstName, setProfileFirstName] = useState("");
+  const [profileLastName, setProfileLastName] = useState("");
+  const [avatarPreview, setAvatarPreview] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [project, setProject] = useState<Project | null>(null);
+  const [page, setPage] = useState<"dashboard" | "projects" | "documents" | "entities" | "profile" | "users" | "audit">("dashboard");
   const [currentRole, setCurrentRole] = useState("");
   const [documents, setDocuments] = useState<Document[]>([]);
   const [entities, setEntities] = useState<Entity[]>([]);
   const [selectedDocument, setSelectedDocument] = useState("all");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [registerMode, setRegisterMode] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
   const [profileId, setProfileId] = useState("");
@@ -89,13 +108,82 @@ function App() {
   const visibleEntities = useMemo(() => selectedDocument === "all" ? entities : entities.filter(e => e.document_id === selectedDocument), [entities, selectedDocument]);
   const canReview = ["reviewer", "editor", "admin", "owner"].includes(currentRole);
 
+  useEffect(() => {
+    let objectUrl = "";
+    if (!user?.avatar_url) {
+      setAvatarPreview("");
+      return;
+    }
+    const token = getToken();
+    fetch(API + user.avatar_url, { headers: token ? { Authorization: "Bearer " + token } : {} })
+      .then(response => {
+        if (!response.ok) throw new Error("Photo indisponible");
+        return response.blob();
+      })
+      .then(blob => {
+        objectUrl = URL.createObjectURL(blob);
+        setAvatarPreview(objectUrl);
+      })
+      .catch(() => setAvatarPreview(""));
+    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [user?.id, user?.avatar_url]);
+
+  async function uploadMyAvatar(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setBusyAction("avatar"); setError(""); setNotice("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const updated = await api<User>("/auth/me/avatar", { method: "PUT", body: form });
+      setUser(updated);
+      setNotice("Photo de profil mise à jour.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Envoi de la photo impossible");
+    } finally {
+      setBusyAction("");
+      event.target.value = "";
+    }
+  }
+
+  async function deleteMyAvatar() {
+    setBusyAction("avatar"); setError(""); setNotice("");
+    try {
+      const updated = await api<User>("/auth/me/avatar", { method: "DELETE" });
+      setUser(updated);
+      setAvatarPreview("");
+      setNotice("Photo de profil supprimée.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Suppression de la photo impossible");
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function refreshAdminUsers() {
+    const [pending, allUsers] = await Promise.all([
+      api<User[]>("/admin/users/pending"),
+      api<User[]>("/admin/users"),
+    ]);
+    setPendingUsers(pending);
+    setAdminUsers(allUsers);
+  }
   async function loadWorkspace() {
     const [me, projectList, profileList] = await Promise.all([api<User>("/auth/me"), api<Project[]>("/projects"), api<Profile[]>("/profiles")]);
     setUser(me); setProjects(projectList); setProfiles(profileList);
+    const takingOver = Boolean(sessionStorage.getItem("appanonym_impersonator_access_token"));
+    setIsImpersonating(takingOver);
+    setImpersonatedName(takingOver ? me.full_name : "");
+    setProfileFirstName(me.first_name || me.full_name.split(" ")[0] || "");
+    setProfileLastName(me.last_name || me.full_name.split(" ").slice(1).join(" "));
+    if (me.global_role === "super_admin") {
+      const [pending, allUsers, audit] = await Promise.all([api<User[]>("/admin/users/pending"), api<User[]>("/admin/users"), api<AuditEvent[]>("/admin/audit?limit=50")]);
+      setPendingUsers(pending); setAdminUsers(allUsers); setAuditEvents(audit);
+    }
     setProfileId(current => current || profileList[0]?.id || "");
   }
   async function loadProject(p: Project) {
-    setProject(p); setSelectedDocument("all"); setReviews({});
+    setProject(p); setPage("documents"); setSelectedDocument("all"); setReviews({});
     const [docs, allEntities, members] = await Promise.all([
       api<Document[]>("/projects/" + p.id + "/documents"),
       loadAllProjectEntities(p.id),
@@ -118,6 +206,128 @@ function App() {
       await loadWorkspace(); setPassword("");
     } catch (e) { setError(e instanceof Error ? e.message : "Connexion impossible"); }
     finally { setBusy(false); }
+  }
+  async function register(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      await api<User>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ email, first_name: firstName, last_name: lastName, password }),
+      });
+      setRegisterMode(false); setPassword(""); setFirstName(""); setLastName("");
+      setNotice("Votre demande de création de compte a été envoyée. Un super-administrateur global doit l'approuver avant votre première connexion.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Inscription impossible"); }
+    finally { setBusy(false); }
+  }
+  async function saveProfile(event: React.FormEvent) {
+    event.preventDefault(); setBusyAction("profile"); setError(""); setNotice("");
+    try {
+      const updated = await api<User>("/auth/me", { method: "PATCH", body: JSON.stringify({ first_name: profileFirstName, last_name: profileLastName }) });
+      setUser(updated); setNotice("Profil mis à jour.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Mise à jour impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function deleteMyAccount() {
+    if (!window.confirm("Supprimer définitivement votre compte ? Vos projets doivent d'abord être transférés ou supprimés. Cette action est irréversible.")) return;
+    setBusyAction("delete-account"); setError(""); setNotice("");
+    try {
+      await api("/auth/me", { method: "DELETE" });
+      sessionStorage.clear(); setUser(null); setProject(null); setPage("dashboard"); setProjects([]);
+      setNotice("Votre compte a été supprimé.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Suppression impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function savePassword(event: React.FormEvent) {
+    event.preventDefault(); setBusyAction("password"); setError(""); setNotice("");
+    try {
+      await api("/auth/me/password", { method: "POST", body: JSON.stringify({ current_password: currentPassword, new_password: newPassword, confirm_new_password: confirmPassword }) });
+      setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+      sessionStorage.removeItem("appanonym_access_token"); sessionStorage.removeItem("appanonym_refresh_token");
+      setUser(null); setNotice("Mot de passe modifié. Reconnectez-vous avec votre nouveau mot de passe.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Modification impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function startImpersonation(target: User) {
+    if (!window.confirm("Prendre en main le compte de " + target.full_name + " ? Toutes les actions réalisées seront journalisées sous votre identité d'administrateur.")) return;
+    if (!sessionStorage.getItem("appanonym_access_token") || !sessionStorage.getItem("appanonym_refresh_token")) return;
+    setBusyAction("impersonate"); setError(""); setNotice("");
+    try {
+      const tokens = await api<{ access_token: string; refresh_token: string }>("/admin/users/" + target.id + "/impersonate", { method: "POST" });
+      const ownAccess = sessionStorage.getItem("appanonym_access_token");
+      const ownRefresh = sessionStorage.getItem("appanonym_refresh_token");
+      if (!ownAccess || !ownRefresh) throw new Error("Session administrateur introuvable");
+      sessionStorage.setItem("appanonym_impersonator_access_token", ownAccess);
+      sessionStorage.setItem("appanonym_impersonator_refresh_token", ownRefresh);
+      sessionStorage.setItem("appanonym_access_token", tokens.access_token);
+      sessionStorage.setItem("appanonym_refresh_token", tokens.refresh_token);
+      setIsImpersonating(true); setImpersonatedName(target.full_name);
+      setProject(null); setDocuments([]); setEntities([]);
+      await loadWorkspace();
+      setNotice("Prise en main du compte de " + target.full_name + " activée.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Prise en main impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function endImpersonation() {
+    setBusyAction("end-impersonation"); setError(""); setNotice("");
+    try {
+      await api("/auth/impersonation/end", { method: "POST" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Fin de prise en main impossible");
+      return;
+    }
+    const ownAccess = sessionStorage.getItem("appanonym_impersonator_access_token");
+    const ownRefresh = sessionStorage.getItem("appanonym_impersonator_refresh_token");
+    sessionStorage.removeItem("appanonym_impersonator_access_token");
+    sessionStorage.removeItem("appanonym_impersonator_refresh_token");
+    if (ownAccess) sessionStorage.setItem("appanonym_access_token", ownAccess);
+    if (ownRefresh) sessionStorage.setItem("appanonym_refresh_token", ownRefresh);
+    setIsImpersonating(false); setImpersonatedName("");
+    setProject(null); setDocuments([]); setEntities([]);
+    try { await loadWorkspace(); setNotice("Vous êtes revenu à votre compte administrateur."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Reconnexion administrateur impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function showUserSessions(target: User) {
+    if (sessionUser?.id === target.id) {
+      setSessionUser(null);
+      setManagedSessions([]);
+      return;
+    }
+    setSessionUser(target); setBusyAction("sessions"); setError("");
+    try { setManagedSessions(await api<UserSession[]>("/admin/users/" + target.id + "/sessions")); }
+    catch (e) { setError(e instanceof Error ? e.message : "Chargement des sessions impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function revokeUserSessions(target: User) {
+    if (!window.confirm("Déconnecter toutes les sessions de " + target.full_name + " ?")) return;
+    setBusyAction("sessions-revoke"); setError(""); setNotice("");
+    try {
+      await api("/admin/users/" + target.id + "/sessions/revoke", { method: "POST" });
+      await showUserSessions(target); setNotice("Toutes les sessions de ce compte ont été révoquées.");
+      setAuditEvents(await api<AuditEvent[]>("/admin/audit?limit=50"));
+    } catch (e) { setError(e instanceof Error ? e.message : "Révocation impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function updateManagedUser(target: User, patch: { global_role?: string; is_active?: boolean }) {
+    setBusyAction(target.id); setError(""); setNotice("");
+    try {
+      const updated = await api<User>("/admin/users/" + target.id, { method: "PATCH", body: JSON.stringify(patch) });
+      setAdminUsers(current => current.map(item => item.id === target.id ? updated : item));
+      setAuditEvents(await api<AuditEvent[]>("/admin/audit?limit=50"));
+      setNotice("Compte utilisateur mis à jour.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Action impossible"); }
+    finally { setBusyAction(""); }
+  }
+  async function decideRegistration(target: User, decision: "approve" | "reject") {
+    setBusyAction(target.id + decision); setError(""); setNotice("");
+    try {
+      const updated = await api<User>("/admin/users/" + target.id + "/" + decision, { method: "POST" });
+      setPendingUsers(current => current.filter(item => item.id !== target.id));
+      setAdminUsers(current => current.map(item => item.id === target.id ? updated : item));
+      setAuditEvents(await api<AuditEvent[]>("/admin/audit?limit=50"));
+      setNotice(decision === "approve" ? "Compte approuvé." : "Inscription refusée.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Action impossible"); }
+    finally { setBusyAction(""); }
   }
   async function logout() {
     const refresh = sessionStorage.getItem("appanonym_refresh_token");
@@ -236,27 +446,39 @@ function App() {
     finally { setBusyAction(""); }
   }
 
-  if (!user) return <div className="login-shell"><div className="login-card"><div className="brand-mark">A</div><div className="eyebrow">PROTECTION DES DONNÉES</div><h1>App<span>Anonym</span></h1><p className="muted">Anonymisez vos documents en gardant le contrôle.</p><form onSubmit={login} className="stack"><label>Adresse e-mail<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@entreprise.fr" /></label><label>Mot de passe<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>{error && <div className="alert error">{error}</div>}<button disabled={busy}>{busy ? "Connexion…" : "Se connecter"} <span>→</span></button></form><div className="login-foot">Accès sécurisé à votre espace de travail</div></div></div>;
+  if (!user) return <div className="login-shell"><div className="login-card"><div className="brand-mark">A</div><div className="eyebrow">PROTECTION DES DONNÉES</div><h1>App<span>Anonym</span></h1><p className="muted">Anonymisez vos documents en gardant le contrôle.</p><form onSubmit={registerMode ? register : login} className="stack">{registerMode && <><label>Prénom<input required minLength={1} maxLength={120} value={firstName} onChange={e => setFirstName(e.target.value)} autoComplete="given-name" /></label><label>Nom<input required minLength={1} maxLength={120} value={lastName} onChange={e => setLastName(e.target.value)} autoComplete="family-name" /></label></>}<label>Adresse e-mail<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@entreprise.fr" /></label><label>Mot de passe<input type="password" autoComplete={registerMode ? "new-password" : "current-password"} minLength={registerMode ? 12 : 1} required value={password} onChange={e => setPassword(e.target.value)} /></label>{error && <div className="alert error">{error}</div>}{notice && <div className="alert success">{notice}</div>}<button disabled={busy}>{busy ? "Veuillez patienter…" : registerMode ? "Créer mon compte" : "Se connecter"} <span>→</span></button></form><button type="button" className="text-button" onClick={() => { setRegisterMode(value => !value); setError(""); setNotice(""); }}>{registerMode ? "J'ai déjà un compte" : "Créer un compte"}</button><div className="login-foot">Tout compte créé doit être approuvé par le super-administrateur global.</div></div></div>;
 
   return <div className="app-shell">
-    <aside className="sidebar"><div className="brand"><div className="brand-mark small">A</div><strong>App<span>Anonym</span></strong></div><div className="side-label">ESPACE DE TRAVAIL</div><button className="side-link active">▦ <span>Mes projets</span></button><div className="side-bottom"><div className="avatar">{user.full_name.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{user.full_name}</strong><small>{user.email}</small></div><button className="icon-button" title="Déconnexion" onClick={logout}>↗</button></div></aside>
-    <main className="main-area"><header className="topbar"><div><div className="eyebrow">PLATEFORME D'ANONYMISATION</div><h1>{project ? project.name : "Bonjour, " + user.full_name.split(" ")[0]}</h1></div><div className="top-actions"><span className="secure-dot">● Environnement sécurisé</span>{project && <button className="secondary" onClick={() => { setProject(null); setDocuments([]); setEntities([]); }}>Tous les projets</button>}</div></header>
+    <aside className="sidebar"><div className="brand"><div className="brand-mark small">A</div><strong>App<span>Anonym</span></strong></div>
+      <div className="side-label">GÉNÉRAL</div>
+      <button className={"side-link " + (page === "dashboard" ? "active" : "")} onClick={() => setPage("dashboard")}>⌂ <span>Accueil</span></button>
+      <button className={"side-link " + (page === "projects" ? "active" : "")} onClick={() => { setProject(null); setPage("projects"); }}>▦ <span>Mes projets</span></button>
+      {project && <><div className="side-label">{project.name}</div><button className={"side-link " + (page === "documents" ? "active" : "")} onClick={() => setPage("documents")}>▤ <span>Documents</span></button><button className={"side-link " + (page === "entities" ? "active" : "")} onClick={() => setPage("entities")}>◎ <span>Revue des entités</span></button></>}
+      <div className="side-label">MON COMPTE</div><button className={"side-link " + (page === "profile" ? "active" : "")} onClick={() => setPage("profile")}>◉ <span>Mon profil</span></button>
+      {user.global_role === "super_admin" && <><div className="side-label">ADMINISTRATION</div><button className={"side-link " + (page === "users" ? "active" : "")} onClick={() => setPage("users")}>♙ <span>Utilisateurs</span>{pendingUsers.length > 0 && <em>{pendingUsers.length}</em>}</button><button className={"side-link " + (page === "audit" ? "active" : "")} onClick={() => setPage("audit")}>▧ <span>Journal d'activité</span></button></>}
+      <div className="side-bottom"><div className="avatar">{avatarPreview ? <img src={avatarPreview} alt="Photo de profil" /> : user.full_name.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{user.full_name}</strong><small>{user.email}</small></div><button className="icon-button" title="Déconnexion" onClick={logout}>↗</button></div></aside>
+    <main className="main-area">{isImpersonating && <div className="impersonation-banner"><strong>Prise en main du compte de {impersonatedName}</strong><span>Vos actions sont enregistrées sous votre identité d’administrateur.</span><button disabled={busyAction === "end-impersonation"} onClick={endImpersonation}>{busyAction === "end-impersonation" ? "Retour…" : "Retour à mon compte"}</button></div>}<header className="topbar"><div><div className="eyebrow">PLATEFORME D'ANONYMISATION</div><h1>{{dashboard: "Bonjour, " + user.full_name.split(" ")[0], projects: "Mes projets", documents: project?.name || "Documents", entities: "Revue des entités", profile: "Mon profil", users: "Gestion des utilisateurs", audit: "Journal d'activité"}[page]}</h1></div><div className="top-actions"><span className="secure-dot">● Environnement sécurisé</span>{project && <button className="secondary" onClick={() => { setProject(null); setPage("projects"); setDocuments([]); setEntities([]); }}>Tous les projets</button>}</div></header>
       <div className="content">
         {error && <div className="alert error">{error}<button onClick={() => setError("")}>×</button></div>}
         {notice && <div className="alert success">{notice}<button onClick={() => setNotice("")}>×</button></div>}
-        {!project ? <><section className="section-heading"><div><h2>Vos projets</h2><p className="muted">Retrouvez vos espaces et vos documents.</p></div><span className="count-pill">{projects.length} projet(s)</span></section>
+        {page === "profile" && <><section className="panel"><div className="panel-heading"><div><h3>Mon profil</h3><p className="muted">Modifiez vos informations personnelles, votre photo et votre mot de passe.</p></div></div><div className="profile-photo-row"><div className="profile-photo">{avatarPreview ? <img src={avatarPreview} alt="Votre photo de profil" /> : user.full_name.slice(0, 1).toUpperCase()}</div><div className="profile-photo-actions"><strong>Photo de profil</strong><p className="muted">JPEG, PNG ou WebP · 5 Mo maximum.</p><label className="avatar-upload">{busyAction === "avatar" ? "Envoi…" : "Choisir une photo"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!busyAction} onChange={uploadMyAvatar} /></label>{user.avatar_url && <button type="button" className="mini reject" disabled={!!busyAction} onClick={deleteMyAvatar}>Supprimer la photo</button>}</div></div><div className="create-form"><form className="stack" onSubmit={saveProfile}><label>Prénom<input required minLength={1} maxLength={120} value={profileFirstName} onChange={e => setProfileFirstName(e.target.value)} /></label><label>Nom<input required minLength={1} maxLength={120} value={profileLastName} onChange={e => setProfileLastName(e.target.value)} /></label><button disabled={busyAction === "profile"}>{busyAction === "profile" ? "Enregistrement…" : "Enregistrer le profil"}</button></form>{!isImpersonating && <><form className="stack" onSubmit={savePassword}><label>Mot de passe actuel<input type="password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} /></label><label>Nouveau mot de passe (12 caractères minimum)<input type="password" minLength={12} required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label><label>Confirmer le nouveau mot de passe<input type="password" minLength={12} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label><button disabled={busyAction === "password" || newPassword !== confirmPassword}>{busyAction === "password" ? "Modification…" : "Changer le mot de passe"}</button></form><div className="review-note"><strong>Supprimer mon compte</strong><p className="muted">Vous devez d’abord transférer ou supprimer les projets dont vous êtes propriétaire.</p><button className="mini reject" disabled={!!busyAction} onClick={deleteMyAccount}>Supprimer mon compte</button></div></>}</div></section></>}
+        {page === "users" && user.global_role === "super_admin" && <section className="panel"><div className="panel-heading"><div><h3>Administration des utilisateurs</h3><p className="muted">Comptes, rôles globaux et accès à la plateforme.</p></div><div className="action-group"><span className="count-pill">{adminUsers.length} compte(s)</span><button className="secondary" disabled={!!busyAction} onClick={() => refreshAdminUsers().catch(e => setError(e instanceof Error ? e.message : "Actualisation impossible"))}>↻ Actualiser</button></div></div><div className="table-wrap"><table><thead><tr><th>UTILISATEUR</th><th>ÉTAT</th><th>RÔLE GLOBAL</th><th>ACCÈS</th></tr></thead><tbody>{adminUsers.map(target => <tr key={target.id}><td><strong>{target.full_name}</strong><small>{target.email}</small></td><td>{target.approval_status}<small>Dernière connexion : {target.last_login_at ? new Date(target.last_login_at).toLocaleString("fr-FR") : "Jamais"}</small></td><td><select value={target.global_role || "user"} disabled={target.id === user.id || !!busyAction} onChange={e => updateManagedUser(target, { global_role: e.target.value })}><option value="user">Utilisateur</option><option value="super_admin">Super-administrateur</option></select></td><td><div className="action-group"><button className="mini" disabled={!!busyAction} onClick={() => updateManagedUser(target, { is_active: !target.is_active })}>{target.is_active ? "Désactiver" : "Activer"}</button><button className="mini" disabled={!!busyAction} onClick={() => showUserSessions(target)}>{sessionUser?.id === target.id ? "Masquer" : "Sessions"}</button>{target.id !== user.id && target.global_role !== "super_admin" && target.is_active && target.approval_status === "approved" && <button className="mini" disabled={!!busyAction} onClick={() => startImpersonation(target)}>Prendre en main</button>}{target.approval_status === "rejected" && <button className="mini approve" disabled={!!busyAction} onClick={() => decideRegistration(target, "approve")}>Réapprouver</button>}</div></td></tr>)}</tbody></table></div>{sessionUser && <div className="review-note"><strong>Sessions de {sessionUser.full_name}</strong><button className="mini reject" disabled={!!busyAction || sessionUser.id === user.id} onClick={() => revokeUserSessions(sessionUser)}>Révoquer toutes les sessions</button>{managedSessions.length === 0 ? <p className="muted">Aucune session.</p> : managedSessions.map(s => <div key={s.id} className="entity-meta"><span>{s.ip || "IP inconnue"}</span><span>{s.user_agent || "Navigateur inconnu"}</span><span>{s.revoked_at ? "Révoquée" : new Date(s.expires_at) <= new Date() ? "Expirée" : "Active"}</span><span>{s.impersonator_id ? "Prise en main par " + s.impersonator_id : "Session normale"}</span></div>)}</div>}</section>}
+        {page === "audit" && user.global_role === "super_admin" && <section className="panel"><div className="panel-heading"><div><h3>Journal d'activité global</h3><p className="muted">Historique consultable des opérations sensibles.</p></div><span className="count-pill">{auditEvents.length} événements</span></div><div className="entity-list">{auditEvents.map(event => <div className="entity-row" key={event.id}><div className="entity-main"><strong>{event.action}</strong><div className="entity-meta"><span>{new Date(event.created_at).toLocaleString("fr-FR")}</span><span>Compte concerné : {event.subject_user_id || "—"}</span><span>Initiateur : {event.actor_id || "Système"}</span>{typeof event.details.method === "string" && <span>{event.details.method} {String(event.details.path || "")}</span>}</div></div></div>)}</div></section>}
+        {page === "users" && user.global_role === "super_admin" && <section className="panel"><div className="panel-heading"><div><h3>Inscriptions à approuver</h3><p className="muted">Seul le super-administrateur global peut autoriser l'accès à AppAnonym.</p></div><span className="count-pill">{pendingUsers.length} en attente</span></div>{pendingUsers.length === 0 ? <p className="muted">Aucune demande en attente.</p> : <div className="entity-list">{pendingUsers.map(target => <article className="entity-row" key={target.id}><div className="entity-main"><div className="entity-name">{target.full_name}</div><div className="entity-meta"><span>{target.email}</span><span>Demande du {target.created_at ? new Date(target.created_at).toLocaleDateString("fr-FR") : "—"}</span></div></div><div className="entity-actions"><button className="mini approve" disabled={!!busyAction} onClick={() => decideRegistration(target, "approve")}>Approuver</button><button className="mini reject" disabled={!!busyAction} onClick={() => decideRegistration(target, "reject")}>Refuser</button></div></article>)}</div>}</section>}
+        {page === "projects" && !project ? <><section className="section-heading"><div><h2>Vos projets</h2><p className="muted">Retrouvez vos espaces et vos documents.</p></div><span className="count-pill">{projects.length} projet(s)</span></section>
           <div className="project-grid">{projects.map(p => <button className="project-card" key={p.id} onClick={() => loadProject(p).catch(e => setError(e.message))}><div className="project-icon">▤</div><div className="project-card-title">{p.name}</div><p>{p.description || "Aucune description"}</p><div className="project-card-foot"><span>Ouvrir le projet</span><b>→</b></div></button>)}</div>
           <section className="panel create-panel"><div className="panel-heading"><div><h3>Créer un projet</h3><p className="muted">Un espace dédié à un dossier ou à un client.</p></div><span className="orange-symbol">＋</span></div><form onSubmit={createProject} className="create-form"><label>Nom du projet<input required value={projectName} onChange={e => setProjectName(e.target.value)} placeholder="Ex. Dossier comptable 2026" /></label><label>Profil d'anonymisation<select required value={profileId} onChange={e => setProfileId(e.target.value)}>{profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label className="wide">Description (facultatif)<input value={projectDescription} onChange={e => setProjectDescription(e.target.value)} placeholder="Contexte du projet" /></label><div className="wide form-end"><button disabled={busy || !profileId}>{busy ? "Création…" : "Créer le projet"} →</button></div></form></section>
-        </> : <>
+        </> : page === "documents" && project ? <>
           <section className="stats-row"><div className="stat-card"><span>DOCUMENTS</span><strong>{documents.length}</strong><small>Dans ce projet</small></div><div className="stat-card"><span>ENTITÉS DÉTECTÉES</span><strong>{entities.length}</strong><small>À contrôler et traiter</small></div><div className="stat-card"><span>À VÉRIFIER</span><strong>{entities.filter(e => e.status === "suggested").length}</strong><small>En attente de revue</small></div><div className="stat-card"><span>VALIDÉES</span><strong>{entities.filter(e => ["accepted", "edited"].includes(e.status)).length}</strong><small>Prêtes à anonymiser</small></div></section>
           <section className="panel"><div className="panel-heading"><div><h3>Importer des documents</h3><p className="muted">Formats acceptés : XLSX, CSV et TXT · 50 Mo maximum par fichier.</p></div><span className="orange-symbol">⇧</span></div><form className="upload-row" onSubmit={uploadDocuments}><input id="file-input" type="file" accept=".xlsx,.csv,.txt" multiple onChange={e => setFiles(e.target.files)} /><button disabled={busy || !files?.length}>{busy ? "Import…" : "Importer les fichiers"} →</button></form></section>
           <section className="panel"><div className="panel-heading"><div><h3>Documents du projet</h3><p className="muted">Extraction, détection et export anonymisé.</p></div><button className="secondary" onClick={() => refreshProject().catch(e => setError(e.message))}>↻ Actualiser</button></div>
             {documents.length === 0 ? <div className="empty-state"><div>▤</div><strong>Aucun document pour le moment</strong><p>Importez un fichier pour commencer le traitement.</p></div> : <div className="table-wrap"><table><thead><tr><th>DOCUMENT</th><th>TAILLE</th><th>STATUT</th><th>TRAITEMENT</th></tr></thead><tbody>{documents.map(doc => <tr key={doc.id}><td><strong>{doc.original_filename}</strong><small>{new Date(doc.created_at).toLocaleString("fr-FR")}</small></td><td>{formatBytes(doc.size_bytes)}</td><td><span className="status">{doc.status}</span></td><td><div className="action-group"><button className="mini" disabled={!!busyAction} onClick={() => runDocumentAction(doc, "detect")}>{busyAction === doc.id + "detect" ? "Extraction + détection…" : "Détecter"}</button>{entities.some(e => e.document_id === doc.id) && <button className="mini reject" disabled={!!busyAction} onClick={() => resetDetections(doc)}>Réinitialiser</button>}<button className="mini primary-mini" disabled={!!busyAction || !entities.some(e => e.document_id === doc.id && ["accepted", "edited"].includes(e.status))} onClick={() => anonymize(doc)}>{busyAction === doc.id + "anonymize" ? "Export…" : "Anonymiser ↓"}</button></div></td></tr>)}</tbody></table></div>}
           </section>
+        </> : page === "entities" && project ? <>
           <section className="panel"><div className="panel-heading review-heading"><div><h3>Revue des entités</h3><p className="muted">Validez, rejetez ou proposez une correction avant l'export.</p></div><select value={selectedDocument} onChange={e => setSelectedDocument(e.target.value)}><option value="all">Tous les documents</option>{documents.map(d => <option key={d.id} value={d.id}>{d.original_filename}</option>)}</select></div>
             {visibleEntities.length === 0 ? <div className="empty-state"><div>◎</div><strong>Aucune entité détectée</strong><p>Lancez l'extraction puis la détection depuis la liste des documents.</p></div> : <div className="entity-list">{visibleEntities.map(entity => <article className="entity-row" key={entity.id}><div className="entity-main"><div className="entity-name">{entity.surface_text}</div>{entity.normalized_value && entity.normalized_value !== entity.surface_text && <div className="entity-meta"><span>Correction retenue : {entity.normalized_value}</span></div>}<div className="entity-meta"><span>{entity.entity_type}</span><span>{entity.document_filename}</span><span>Confiance : {Math.round(entity.confidence * 100)} %</span></div></div><span className={"entity-status " + entity.status}>{labels[entity.status] || entity.status}</span>{canReview && <div className="entity-actions"><><button className="mini approve" disabled={!!busyAction || entity.status === "accepted"} onClick={() => reviewEntity(entity, "approve")}>{entity.status === "rejected" ? "✓ Revalider" : "✓ Valider"}</button><button className="mini reject" disabled={!!busyAction || entity.status === "rejected"} onClick={() => reviewEntity(entity, "reject")}>{entity.status === "accepted" || entity.status === "edited" ? "Modifier en rejetée" : "Rejeter"}</button>{entity.status === "suggested" && <><input aria-label="Correction proposée" className="correction-input" placeholder="Correction…" value={corrections[entity.id] || ""} onChange={e => setCorrections(current => ({ ...current, [entity.id]: e.target.value }))} /><button className="mini" disabled={!!busyAction} onClick={() => reviewEntity(entity, "propose_correction")}>Proposer</button></>}</></div>} {canReview && <div className="review-tools"><input placeholder="Commentaire (facultatif)" value={comments[entity.id] || ""} onChange={e => setComments(current => ({ ...current, [entity.id]: e.target.value }))} /><button className="text-button" onClick={() => reviewEntity(entity, "comment")}>Ajouter un commentaire</button><button className="text-button" onClick={() => loadReviews(entity)}>Historique des avis</button></div>}{reviews[entity.id]?.map(r => <div className="review-note" key={r.id}><b>{r.action}</b>{r.comment && <span> — {r.comment}</span>}{r.proposed_surface_text && <span> — Proposition : {r.proposed_surface_text}</span>}{r.action === "propose_correction" && !r.applied_at && ["owner", "admin", "editor"].includes(currentRole) && <button className="mini" disabled={!!busyAction} onClick={() => applyCorrection(entity, r)}>Accepter et appliquer la correction</button>}</div>)}</article>)}</div>}
           </section>
-        </>}
+        </> : page === "dashboard" ? <section className="dashboard-welcome"><div><span className="eyebrow">VOTRE ESPACE</span><h2>Bienvenue sur AppAnonym</h2><p className="muted">Retrouvez rapidement vos projets et poursuivez vos travaux d’anonymisation.</p><button onClick={() => setPage("projects")}>Accéder à mes projets →</button></div><div className="dashboard-summary"><div><strong>{projects.length}</strong><span>Projet(s)</span></div><div><strong>{projects.filter(p => p.status === "active").length}</strong><span>Actifs</span></div></div></section> : null}
       </div>
     </main>
   </div>;
