@@ -250,3 +250,45 @@ def delete_my_account(
         UserSession.revoked_at.is_(None),
     ).update({UserSession.revoked_at: now}, synchronize_session=False)
     db.commit()
+
+
+
+@router.post("/impersonation/end", status_code=status.HTTP_204_NO_CONTENT)
+def end_impersonation(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    authorization = request.headers.get("authorization", "")
+    if not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Impersonation session required")
+    settings = get_settings()
+    try:
+        claims = decode_token(authorization[7:].strip(), settings.jwt_secret, "access")
+        target_id = UUID(claims["sub"])
+        session_id = UUID(claims["sid"])
+        admin_id = UUID(claims["act"])
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="Invalid impersonation token") from None
+
+    session = db.get(UserSession, session_id)
+    admin = db.get(User, admin_id)
+    if (
+        session is None
+        or session.user_id != target_id
+        or session.impersonator_id != admin_id
+        or session.revoked_at is not None
+        or admin is None
+        or not admin.is_active
+        or admin.global_role != "super_admin"
+    ):
+        raise HTTPException(status_code=403, detail="Impersonation session is no longer valid")
+
+    session.revoked_at = datetime.now(timezone.utc)
+    record_audit(
+        db,
+        action="impersonation.ended",
+        actor_id=admin_id,
+        subject_user_id=target_id,
+        request=request,
+    )
+    db.commit()
