@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import hmac
+import secrets
 from typing import Annotated
 from uuid import UUID
 
@@ -22,6 +23,8 @@ from app.core.settings import get_settings
 from app.db.session import get_db
 from app.models.session import Session as UserSession
 from app.models.user import User
+from app.models.project import Project
+from app.models.project_member import ProjectMember
 from app.schemas.auth import (
     LoginRequest, RegisterRequest, RefreshRequest, TokenResponse, UserResponse,
     ProfileUpdateRequest, PasswordChangeRequest,
@@ -180,6 +183,49 @@ def change_my_password(
         raise HTTPException(status_code=400, detail="New password must be different")
     user.password_hash = hash_password(payload.new_password)
     record_audit(db, action="user.password_changed", actor_id=user.id, subject_user_id=user.id)
+    now = datetime.now(timezone.utc)
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.revoked_at.is_(None),
+    ).update({UserSession.revoked_at: now}, synchronize_session=False)
+    db.commit()
+
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_account(
+    request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    owned_project = db.scalar(
+        select(Project.id).where(Project.created_by == user.id).limit(1)
+    )
+    owned_membership = db.scalar(
+        select(ProjectMember.id).where(
+            ProjectMember.user_id == user.id,
+            ProjectMember.role == "owner",
+        ).limit(1)
+    )
+    if owned_project is not None or owned_membership is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Transfer or delete every project you own before deleting your account",
+        )
+
+    record_audit(
+        db,
+        action="user.account_deleted",
+        actor_id=user.id,
+        subject_user_id=user.id,
+        request=request,
+    )
+    user.email = f"deleted-{user.id}@accounts.appanonym.invalid"
+    user.full_name = "Compte supprimé"
+    user.password_hash = hash_password(secrets.token_urlsafe(48))
+    user.is_active = False
+    user.global_role = "user"
+    user.approval_status = "rejected"
     now = datetime.now(timezone.utc)
     db.query(UserSession).filter(
         UserSession.user_id == user.id,
