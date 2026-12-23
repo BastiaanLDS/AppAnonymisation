@@ -22,6 +22,10 @@ class Session(Base):
         index=True,
     )
 
+    impersonator_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+
     refresh_token_hash: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
